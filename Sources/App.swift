@@ -23,41 +23,6 @@ enum DisplayAspect:String,CaseIterable {
     }
 }
 
-final class Surface:NSView {
-    var aspect = DisplayAspect.original {
-        didSet { if aspect != oldValue { needsLayout = true } }
-    }
-    let preview:AVCaptureVideoPreviewLayer
-    init(frame:NSRect, preview:AVCaptureVideoPreviewLayer) {
-        self.preview = preview
-        super.init(frame:frame)
-        wantsLayer = true
-        preview.videoGravity = .resizeAspect
-        preview.contentsGravity = .resizeAspect
-        layer?.addSublayer(preview)
-    }
-    required init?(coder:NSCoder) { fatalError() }
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        preview.videoGravity = aspect == .original ? .resizeAspect : .resize
-        preview.frame = aspect.frame(in:bounds)
-        CATransaction.commit()
-    }
-}
-struct Preview:NSViewRepresentable {
-    let aspect:DisplayAspect
-    let preview:AVCaptureVideoPreviewLayer
-    func makeNSView(context:Context)->Surface {
-        if let connection = preview.connection, connection.isVideoMirroringSupported {
-            connection.automaticallyAdjustsVideoMirroring = false
-            connection.isVideoMirrored = false
-        }
-        return Surface(frame:.zero,preview:preview)
-    }
-    func updateNSView(_ view:Surface, context:Context) { view.aspect = aspect }
-}
 struct Screen:View {
     @ObservedObject var m:Monitor
     var controls:some View {
@@ -69,7 +34,7 @@ struct Screen:View {
                     ForEach(m.videos,id:\.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
                 }
                 Picker("形式",selection:$m.mode) {
-                    if m.modes.isEmpty { Text("—").tag("") }
+                    if m.video == demo { Text(barsName).tag(barsName); Text(rampName).tag(rampName) } else if m.modes.isEmpty { Text("—").tag("") }
                     ForEach(m.modes,id:\.name) { Text($0.name).tag($0.name) }
                 }.onChange(of:m.mode) { s in if !s.isEmpty { m.prefs.set(s,forKey:"mode"+m.video) } }
                 Button("再検出"){ m.refresh() }.disabled(testPath != nil)
@@ -85,6 +50,13 @@ struct Screen:View {
                     .disabled(m.video.isEmpty).keyboardShortcut(.return,modifiers:.command)
                 Button("PNG保存"){m.save()}.disabled(m.pipe == nil)
                 Button("全画面"){NSApp.keyWindow?.toggleFullScreen(nil)}
+            }
+            HStack {
+                Picker("入力レンジ",selection:$m.range) {
+                    ForEach(InputRange.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                }.fixedSize()
+                Text(m.rangeLabel).font(.caption)
+                Spacer()
             }
             HStack {
                 if let d = m.diagnostics {
@@ -113,10 +85,8 @@ struct Screen:View {
         VStack(spacing:0) {
             ZStack {
                 Color.black
-                if let image = m.pattern {
-                    Image(decorative:image,scale:1).resizable().aspectRatio(m.aspect.ratio,contentMode:.fit)
-                } else if let p = m.pipe, m.live {
-                    Preview(aspect:m.aspect,preview:p.preview).id(ObjectIdentifier(p))
+                if let p = m.pipe, m.live || m.pattern != nil {
+                    Preview(frames:p.frames,aspect:m.aspect,mode:m.range).frame(minWidth:0,maxWidth:.infinity,minHeight:0,maxHeight:.infinity).id(ObjectIdentifier(p))
                 } else {
                     VStack(spacing:14) {
                         Image(systemName:"display").font(.system(size:46))

@@ -39,13 +39,24 @@ struct Problem: LocalizedError {
 
 final class Frames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let queue = DispatchQueue(label:"monitor.frames", qos:.userInteractive)
-    private var latest: CIImage?
+    private var latest: SourceFrame?
+    var redraw:(@MainActor ()->Void)?
+    private var pending = false
+    func supply(_ source:SourceFrame) {
+        latest = source
+        guard !pending, let redraw else {return}
+        pending = true
+        DispatchQueue.main.async {
+            redraw()
+            self.queue.async { self.pending = false }
+        }
+    }
     private var start:Double?
     private var count = 0
     var report: ((Reading)->Void)?
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixel = sampleBuffer.imageBuffer else { return }
-        latest = CIImage(cvPixelBuffer:pixel)
+        supply(SourceFrame(pixel,description:sampleBuffer.formatDescription))
         let now = CACurrentMediaTime()
         guard let start else { self.start = now; return }
         count += 1
@@ -57,18 +68,33 @@ final class Frames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
             count = 0
         }
     }
-    func snapshot() -> CIImage? { queue.sync { latest } }
-    func synthetic() -> CGImage {
+    func snapshot() -> SourceFrame? { queue.sync { latest } }
+    func synthetic(ramp:Bool) -> Bool {
         let colors:[CIColor] = [.white,.yellow,.cyan,.green,.magenta,.red,.blue,.black]
         var image = CIImage.empty()
         for (i,c) in colors.enumerated() {
             image = CIImage(color:c).cropped(to:CGRect(x:i*240,y:0,width:240,height:1080)).composited(over:image)
         }
-        queue.sync { latest = image }
-        return CIContext().createCGImage(image, from:image.extent)!
+        if ramp {
+            var bytes = [UInt8]()
+            for top in [true,false] {
+                for x in 0..<1920 {
+                    let n = UInt8(top ? steps[x/120] : x*256/1920)
+                    bytes += [n,n,n,255]
+                }
+            }
+            var data = Data()
+            for y in 0..<1080 {
+                let i = y < 720 ? 0 : 7680
+                data.append(contentsOf:bytes[i..<i+7680])
+            }
+            image = CIImage(bitmapData:data,bytesPerRow:7680,size:CGSize(width:1920,height:1080),format:.RGBA8,colorSpace:srgb)
+        }
+        queue.sync { supply(SourceFrame(image)) }
+        return true
     }
     static func save(_ image:CIImage, to url:URL) throws {
-        guard let data = CIContext().pngRepresentation(of:image, format:.RGBA8, colorSpace:CGColorSpace(name:CGColorSpace.sRGB)!) else { throw Problem("PNG変換失敗") }
+        guard let data = CIContext(options:renderOptions).pngRepresentation(of:image, format:.RGBA8, colorSpace:CGColorSpace(name:CGColorSpace.sRGB)!) else { throw Problem("PNG変換失敗") }
         try data.write(to:url,options:.atomic)
     }
 }
@@ -88,8 +114,6 @@ func prefersNative(_ code:OSType) -> Bool {
 
 final class Pipeline: @unchecked Sendable {
     let session = AVCaptureSession()
-    // Connect once before configuration. Showing the view must not change the graph.
-    lazy var preview = AVCaptureVideoPreviewLayer(session:session)
     // On macOS committing another session transaction can restore the preset.
     // Apply once directly after startRunning; subsequent reports are read-only.
     func applyAfterStart(_ video:AVCaptureDevice,_ mode:Mode) -> Diagnostics {

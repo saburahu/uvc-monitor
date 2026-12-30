@@ -1,6 +1,6 @@
 # UVC Monitor for Windows x64
 
-Windows 10/11 x64 のデスクトップ向け 入力レンジ試験版（v0.1.6ベース・未公開）。Media Foundation が必要です。Windows N などで標準メディア機能がない環境は未検証です。署名はありません。
+Windows 10/11 x64 のデスクトップ向け v0.1.7。Media Foundation が必要です。Windows N などで標準メディア機能がない環境は未検証です。署名はありません。
 
 ## 入力レンジ
 

@@ -70,3 +70,12 @@ e2ac81057633ad1c860f65950050c3f225789e7f3c8e35f367f4edb561a9a293  UVC-Monitor-ar
 
 x86_64はmacOS 12.0以降を対象にWindowGroupと旧機器列挙APIを使用。Xcodeでクロスビルドし、ZIP展開、署名、Mach-OとInfo.plistの最低OS、アーキテクチャを確認。互換画面の合成試験はApple Silicon上で実施。Intel実機・Montereyでの起動・キャプチャーは未確認。既存のarm64配布物とタグは変更なし。
 fc68b169610213ec426b17be19edf1dbd9da2beaeb7063d4808409e700154273  UVC-Monitor-x86_64.zip
+
+## v0.1.7 開発版
+
+Windows先行コミット670fc58を起点に入力レンジを共通化。MacはCore ImageとMetalを用い、表示・PNGに同じ補正を適用。[合成実測と未確認事項](Tests/Results/Range-0.1.7/README.md)・[Windows引き継ぎ](WINDOWS-HANDOFF.md)。公開前のアドホック署名版。
+
+```
+77fe1b549add0556cac36fc9842265ca3fb6556fb775020db7090ae4c41ab973  UVC-Monitor-Mac-arm64.zip
+b7ae6831c82abffda9873bf32e2499429e65fdb58f6c8c8120aa391dc20f37a1  UVC-Monitor-Mac-x86_64.zip
+```

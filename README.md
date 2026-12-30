@@ -2,11 +2,25 @@
 
 [English](README.en.md) · Apple Silicon · Intel x86_64 · Windows x64 · [MIT](LICENSE)
 
-## Windows x64 · v0.1.6
+## v0.1.7 開発版 · 入力レンジ
+
+[公開版 v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6) · [試験結果](Tests/Results/Range-0.1.7/README.md) · [次期リリース草案](RELEASE.md)
+
+「合成テスト」→「形式」→「黒・白の階調」→「開始」で、機器なしで比較できます。従来のカラーバーも選べます。表示中に操作パネルの「入力レンジ」を切り替えるとプレビューと次のPNGに反映されます。設定は全入力で共通で、次回も復元されます。
+
+| 選択 | 動作 |
+| --- | --- |
+| 自動（初期値） | 受信形式や信頼できる範囲情報を優先。判定根拠を「形式情報」または「推定」と表示 |
+| フル（0～255） | 0から255を保持。暗部や白の階調がつぶれる場合に試す |
+| リミテッド（16～235） | 16を黒、235を白に拡張。黒浮きがある場合に試す |
+
+手動指定時は「手動」と表示します。420vはリミテッド、420fはフル。範囲不明のYUVはリミテッド、変換済みRGBはフルと推定します。明暗からの自動切替は行いません。転送元やデコーダーが失った階調は復元できません。PNGは保存操作時のレンジとフレームで確定します。
+
+上段は左から 0, 8, 15, 16, 17, 24, 32, 64, 128, 192, 224, 234, 235, 236, 247, 255。下段は0～255です。リミテッドでは16以下と235以上がそれぞれ同じ黒と白になり、128は130になります。
+
+## Windows x64
 
 [操作・ビルド手順](windows/README.md) · [Windows 試験記録](windows/TESTS.md)
-
-[UVC-Monitor-Windows-x64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-Windows-x64.zip) · [SHA256SUMS-Windows-x64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS-Windows-x64)
 
 Windows 10/11 x64 向け。Media Foundation が必要です。未署名です。ZIP を展開し UVCMonitor.exe を起動します。合成テストは「開始」、実機は映像を選び「形式取得」後に形式と音声を確認して「開始」を押します。Ctrl+Enter で開始・停止、Ctrl+I でパネル切替、Ctrl+S で原寸 PNG、F11 で全画面です。
 
@@ -16,14 +30,7 @@ Windows 10/11 x64 向け。Media Foundation が必要です。未署名です。
 
 ![合成テストモードのカラーバーと操作パネル](Assets/SyntheticPreview.png)
 
-## ダウンロード · [v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6)
-
-| Mac | 対象OS | ZIP | SHA-256 |
-| --- | --- | --- | --- |
-| Apple Silicon | macOS 14以降 | [arm64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-arm64.zip) | [SHA256SUMS](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS) |
-| Intel | macOS 12 Monterey以降 | [x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-x86_64.zip) | [SHA256SUMS-x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS-x86_64) |
-
-Intel版は同じ0.1.6に後から追加した互換ビルドです。署名・アーキテクチャ・最低OSを確認済みです。Intel実機およびmacOS 12での起動とキャプチャーは未確認です。既存のタグはApple Silicon版公開時のままです。Intel版のソースはリリース本文のリンクを参照してください。
+Apple SiliconはmacOS 14以降、IntelはmacOS 12以降。Metal対応GPUが必要です。
 
 ## インストール
 
@@ -34,13 +41,13 @@ Macと、macOSが認識するUSB映像入力（UVC）が必要です。合成テ
 ```sh
 ./build.sh
 # Apple Silicon
-open "dist/UVC Monitor.app"
-# Intelでは代わりに open "dist/intel/UVC Monitor.app"
+open "dist/v0.1.7/UVC Monitor.app"
+# Intelでは代わりに open "dist/v0.1.7/intel/UVC Monitor.app"
 ```
 
 Intel向けはIntel用Swift互換ライブラリを含むXcodeを推奨します。Apple Siliconからも `./build.sh x86_64` で作成し、`./Tests/run.sh x86_64 --verify-only` で起動せず検証できます。
 
-**配布版を使う場合**は表の同じ行の2点を同じフォルダに置き、Apple Siliconなら `shasum -a 256 -c SHA256SUMS`、Intelなら `shasum -a 256 -c SHA256SUMS-x86_64` を実行します。OKを確認後にZIPを展開し、アプリを「アプリケーション」に移動します。アドホック署名で未公証のため、ダウンロード版の起動がブロックされる場合はソースからビルドしてください。
+**配布版を使う場合**は[リリース草案](RELEASE.md)にある対象MacのZIPとチェックサムを同じフォルダに置き、Apple Siliconなら `shasum -a 256 -c SHA256SUMS`、Intelなら `shasum -a 256 -c SHA256SUMS-x86_64` を実行します。OKを確認後にZIPを展開し、アプリを「アプリケーション」に移動します。アドホック署名で未公証のため、ダウンロード版の起動がブロックされる場合はソースからビルドしてください。
 
 ## 最初の使い方
 
@@ -69,7 +76,7 @@ Intel向けはIntel用Swift互換ライブラリを含むXcodeを推奨します
 
 形式は機器が申告した候補から選びます。可変範囲は両端と代表値を表示します。420v・420f・yuvs・2vuy・BGRAではネイティブ形式を優先し、3秒後もフレームを取得できない場合は標準出力に一度戻します。設定の不一致や受信fpsの5%を超える差は警告し、映像表示は継続します。
 
-**実機試験**ではHagibis 1台の全106通りで機器設定・受信形式・寸法が一致しました。再測定後、105通りが目標fpsの±1%以内でした。1080p60では420vが59.997fps、yuvsが57.093fpsでした。[全測定値と中断・再試験の記録](Tests/Results/Hagibis-0.1.6/README.md)
+**旧版0.1.6の実機試験**ではHagibis 1台の全106通りで機器設定・受信形式・寸法が一致しました。再測定後、105通りが目標fpsの±1%以内でした。1080p60では420vが59.997fps、yuvsが57.093fpsでした。[全測定値と中断・再試験の記録](Tests/Results/Hagibis-0.1.6/README.md)
 
 受信fpsはHDMI信号の固有フレーム数や表示遅延を表しません。USB帯域や音声出力経路により遅延や音ズレが生じることがあります。独自の音ズレ補正はありません。実機試験はApple SiliconのmacOS 27.3.1で行いました。
 

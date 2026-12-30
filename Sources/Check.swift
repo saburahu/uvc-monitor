@@ -35,13 +35,18 @@ import AVFoundation
     m.save()
     requireTest(m.notice.contains("ありません"))
     m.start()
+    await rangeChecks(m,URL(fileURLWithPath:path,isDirectory:true))
+    m.stop(); await pause(); m.mode = barsName; m.start()
     m.aspect = .wide
     m.clean = true
     await pause()
-    if !w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
-    for _ in 0..<25 { await pause(); if w.styleMask.contains(.fullScreen) { break } }
-    requireTest(w.styleMask.contains(.fullScreen))
-    await pause()
+    let fullscreen = !CommandLine.arguments.contains("--windowed")
+    if fullscreen {
+        if !w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
+        for _ in 0..<25 { await pause(); if w.styleMask.contains(.fullScreen) { break } }
+        requireTest(w.styleMask.contains(.fullScreen))
+        await pause()
+    }
     m.aspect = .standard
     await pause()
     requireTest(m.prefs.string(forKey:"aspect") == "standard")
@@ -52,9 +57,11 @@ import AVFoundation
     m.save(dir.appendingPathComponent("pattern.png"))
     for _ in 0..<25 { await pause(); if m.notice.contains("保存完了") { break } }
     requireTest(m.notice.contains("保存完了"))
-    w.toggleFullScreen(nil)
-    for _ in 0..<25 { await pause(); if !w.styleMask.contains(.fullScreen) { break } }
-    requireTest(!w.styleMask.contains(.fullScreen))
+    if fullscreen {
+        w.toggleFullScreen(nil)
+        for _ in 0..<25 { await pause(); if !w.styleMask.contains(.fullScreen) { break } }
+        requireTest(!w.styleMask.contains(.fullScreen))
+    }
     m.stop()
     try! "PASS".write(to:dir.appendingPathComponent("result"),atomically:true,encoding:.utf8)
     NSApp.terminate(nil)
@@ -77,9 +84,9 @@ func checkDiagnostics() {
     requireTest(!mock(CMTime(value:1001,timescale:60000),true,nil).matches)
 }
 
-func requireTest(_ condition:Bool,line:Int = #line) {
+func requireTest(_ condition:Bool,file:String = #fileID,line:Int = #line) {
     if !condition, let path = testPath {
-        try? "FAIL Check.swift line \(line)".write(to:URL(fileURLWithPath:path).appendingPathComponent("result"),atomically:true,encoding:.utf8)
+        try? "FAIL \(file) line \(line)".write(to:URL(fileURLWithPath:path).appendingPathComponent("result"),atomically:true,encoding:.utf8)
         exit(1)
     }
 }

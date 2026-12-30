@@ -4,9 +4,9 @@ cd "$(dirname "$0")"
 root="$PWD"
 arch="${1:-$(uname -m)}"
 case "$arch" in
-  arm64) dir=dist; minimum=14.0; sums=SHA256SUMS ;;
+  arm64) dir=dist/v0.1.7; minimum=14.0; sums=SHA256SUMS ;;
   x86_64)
-    dir=dist/intel; minimum=12.0; sums=SHA256SUMS-x86_64
+    dir=dist/v0.1.7/intel; minimum=12.0; sums=SHA256SUMS-x86_64
     # Some standalone Command Line Tools lack Intel Swift compatibility archives.
     if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]]; then
       export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -30,5 +30,5 @@ iconutil -c icns AppIcon.iconset -o "$a/Contents/Resources/AppIcon.icns"
 xcrun swiftc -swift-version 5 -target "${arch}-apple-macos${minimum}" -module-cache-path "$TMPDIR/uvc-module-cache" -O -parse-as-library "$root"/Sources/*.swift -o "$a/Contents/MacOS/UVCMonitor"
 codesign --force --sign - --timestamp=none "$a"
 codesign --verify --strict --deep "$a"
-ditto -c -k --norsrc --noextattr --noacl --keepParent "$a" "UVC-Monitor-$arch.zip"
-shasum -a 256 "UVC-Monitor-$arch.zip" > "$sums"
+ditto -c -k --norsrc --noextattr --noacl --keepParent "$a" "UVC-Monitor-Mac-$arch.zip"
+shasum -a 256 "UVC-Monitor-Mac-$arch.zip" > "$sums"

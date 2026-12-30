@@ -1,4 +1,5 @@
 import SwiftUI
+import Metal
 @preconcurrency import AVFoundation
 import CoreAudio
 
@@ -37,7 +38,11 @@ final class Monitor: NSObject, ObservableObject {
     @Published var status = "入力を選んで開始してください"
     @Published var diagnostics:Diagnostics?
     @Published var pipe:Pipeline?
-    @Published var pattern:CGImage?
+    @Published var pattern:Bool?
+    @Published var range = InputRange.auto {
+        didSet { prefs.set(range.rawValue,forKey:"inputRange") }
+    }
+    var rangeLabel:String { pipe?.frames.snapshot()?.label(range) ?? "—" }
     @Published var notice = ""
     @Published var live = false
     @Published var clean = false
@@ -47,6 +52,7 @@ final class Monitor: NSObject, ObservableObject {
     var volume:Float { gain(level,muted:muted) }
     override init() {
         super.init()
+        range = InputRange(rawValue:prefs.string(forKey:"inputRange") ?? "") ?? .auto
         aspect = DisplayAspect(rawValue:prefs.string(forKey:"aspect") ?? "") ?? .original
         level = prefs.object(forKey:"level") as? Double ?? 0.25
         muted = prefs.bool(forKey:"mute")
@@ -85,6 +91,7 @@ final class Monitor: NSObject, ObservableObject {
         if remember { prefs.set(id,forKey:"video") }
         modes = selected.map(Mode.list) ?? []
         mode = modes.first { $0.name == prefs.string(forKey:"mode"+id) }?.name ?? modes.first?.name ?? ""
+        if id == demo { mode = prefs.string(forKey:"mode"+id) == rampName ? rampName : barsName }
         sound = ""
         guard let device = selected else { return }
         if let saved = prefs.string(forKey:"audio"+id) {
@@ -123,10 +130,11 @@ final class Monitor: NSObject, ObservableObject {
     }
     func start() {
         guard pipe == nil else { return }
+        guard MTLCreateSystemDefaultDevice() != nil else {status = "Metalを利用できません"; return}
         let p = Pipeline()
         pipe = p
         if video == demo {
-            pattern = p.frames.synthetic()
+            pattern = p.frames.synthetic(ramp:mode == rampName)
             status = "合成テスト • 1920×1080 • 静止画 / 無音"
             return
         }
@@ -144,7 +152,6 @@ final class Monitor: NSObject, ObservableObject {
             for name in [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification] {
                 NotificationCenter.default.addObserver(self,selector:#selector(failed),name:name,object:p.session)
             }
-            _ = p.preview
             let queue = worker
             p.frames.report = { [weak owner = self, weak p = p] info in
                 queue.async { [weak p, weak owner] in
@@ -193,7 +200,7 @@ final class Monitor: NSObject, ObservableObject {
         }
     }
     func save(_ target:URL? = nil) {
-        guard let frame = pipe?.frames.snapshot() else { notice = "入力フレームがありません"; return }
+        guard let frame = pipe?.frames.snapshot()?.adjusted(range) else { notice = "入力フレームがありません"; return }
         var url = target
         if url == nil {
             let panel = NSSavePanel()

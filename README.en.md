@@ -2,11 +2,21 @@
 
 [日本語](README.md) · Apple Silicon · Intel x86_64 · Windows x64 · [MIT](LICENSE)
 
-## Windows x64 · v0.1.6
+## v0.1.7 development build · Input range
+
+[Published v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6) · [Test results](Tests/Results/Range-0.1.7/README.md) · [Release draft](RELEASE.md)
+
+Select 合成テスト → 形式 → 黒・白の階調 → 開始 for the grayscale chart. Color bars remain available. Switch 入力レンジ during playback. The selection persists across devices and launches. PNG export fixes both frame and range when invoked.
+
+- 自動 (Auto, default) uses format information (形式情報) first. 420v is limited and 420f full. With no reliable indication, YUV defaults to limited and decoded RGB to full (推定). Scene brightness never changes this choice.
+- フル (Full, manual) preserves codes 0–255. Try it for crushed shadows or highlights.
+- リミテッド (Limited, manual) expands 16–235 to black and white. Try it for raised blacks. Clipped source detail cannot be recovered.
+
+The top row contains 0, 8, 15, 16, 17, 24, 32, 64, 128, 192, 224, 234, 235, 236, 247, 255. The lower ramp spans 0–255. Limited maps 16 to 0, 128 to 130 and 235 to 255.
+
+## Windows x64
 
 [Controls and build instructions](windows/README.md) · [Windows test results](windows/TESTS.md)
-
-[UVC-Monitor-Windows-x64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-Windows-x64.zip) · [SHA256SUMS-Windows-x64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS-Windows-x64)
 
 For Windows 10/11 x64. Requires Media Foundation. Unsigned. Extract the ZIP and run UVCMonitor.exe. Start (開始) the synthetic test, or select a video device and press 形式取得 to query its modes. Confirm the format and audio before starting. Use Ctrl+Enter to start or stop, Ctrl+I to toggle controls, Ctrl+S for a native-size PNG and F11 for full screen.
 
@@ -16,14 +26,7 @@ Use a Mac as a display for a console or other HDMI source connected through a US
 
 ![Synthetic color bars and the Japanese control panel](Assets/SyntheticPreview.png)
 
-## [Download v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6)
-
-| Mac | Target | ZIP | SHA-256 |
-| --- | --- | --- | --- |
-| Apple Silicon | macOS 14+ | [arm64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-arm64.zip) | [SHA256SUMS](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS) |
-| Intel | macOS 12 Monterey+ | [x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-x86_64.zip) | [SHA256SUMS-x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS-x86_64) |
-
-Intel is a compatibility build added to the same release. Signature, architecture and minimum OS were verified. Launch and capture on Intel hardware and macOS 12 remain untested. The original tag points to the Apple Silicon source. Use the Intel source link in the release notes for the compatibility changes.
+Apple Silicon targets macOS 14+, Intel macOS 12+. A Metal-capable GPU is required.
 
 ## Install
 
@@ -34,13 +37,13 @@ Use a Mac and a macOS-compatible UVC capture device. The synthetic test works wi
 ```sh
 ./build.sh
 # Apple Silicon
-open "dist/UVC Monitor.app"
-# On Intel use open "dist/intel/UVC Monitor.app" instead
+open "dist/v0.1.7/UVC Monitor.app"
+# On Intel use open "dist/v0.1.7/intel/UVC Monitor.app" instead
 ```
 
 For Intel builds use Xcode with Intel Swift compatibility libraries. To cross-compile on Apple Silicon, run `./build.sh x86_64` then `./Tests/run.sh x86_64 --verify-only`.
 
-**For a packaged release**, put both files from the same row in one folder. Run `shasum -a 256 -c SHA256SUMS` for Apple Silicon or `shasum -a 256 -c SHA256SUMS-x86_64` for Intel. After an OK result, extract the archive and move the app to Applications. Builds are ad hoc signed and unnotarized. If macOS blocks a downloaded copy, build from source.
+**For a packaged release**, put the ZIP and checksum for your Mac from the [release list](RELEASE.md) in one folder. Run `shasum -a 256 -c SHA256SUMS` for Apple Silicon or `shasum -a 256 -c SHA256SUMS-x86_64` for Intel. After an OK result, extract the archive and move the app to Applications. Builds are ad hoc signed and unnotarized. If macOS blocks a downloaded copy, build from source.
 
 ## First run
 
@@ -69,7 +72,7 @@ Forced ratios stretch the entire image without cropping. PNGs use the received f
 
 The picker uses device-reported modes, including endpoints and common rates within variable ranges. For 420v, 420f, yuvs, 2vuy and BGRA, the app requests native samples and falls back once to default output if no pixel buffer arrives within three seconds. A mismatch or delivery rate more than 5% outside the active range triggers a warning while preview continues.
 
-On one Hagibis unit, all 106 combinations matched the selected device settings, dimensions and sample format. After retesting, 105 were within 1% of the requested rate. At 1080p60, 420v delivered 59.997 fps and yuvs delivered 57.093 fps. See [measurements, interruption and retests](Tests/Results/Hagibis-0.1.6/README.md).
+In v0.1.6 on one Hagibis unit, all 106 combinations matched the selected device settings, dimensions and sample format. After retesting, 105 were within 1% of the requested rate. At 1080p60, 420v delivered 59.997 fps and yuvs delivered 57.093 fps. See [measurements, interruption and retests](Tests/Results/Hagibis-0.1.6/README.md).
 
 Delivery rate does not measure unique HDMI frames or end-to-end latency. USB bandwidth and audio routing can affect latency and sync. There is no custom drift compensation. Hardware testing used Apple Silicon on macOS 27.3.1.
 
