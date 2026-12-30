@@ -1,0 +1,105 @@
+import SwiftUI
+import AVFoundation
+
+final class Surface:NSView {
+    let preview = AVCaptureVideoPreviewLayer()
+    override init(frame:NSRect) {
+        super.init(frame:frame)
+        wantsLayer = true
+        preview.videoGravity = .resizeAspect
+        preview.contentsGravity = .resizeAspect
+        layer?.addSublayer(preview)
+    }
+    required init?(coder:NSCoder) { fatalError() }
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        preview.frame = bounds
+        CATransaction.commit()
+    }
+}
+struct Preview:NSViewRepresentable {
+    let session:AVCaptureSession?
+    func makeNSView(context:Context)->Surface { Surface(frame:.zero) }
+    func updateNSView(_ view:Surface, context:Context) {
+        if view.preview.session !== session {
+            view.preview.session = session
+            if let connection = view.preview.connection, connection.isVideoMirroringSupported {
+                connection.automaticallyAdjustsVideoMirroring = false
+                connection.isVideoMirrored = false
+            }
+        }
+    }
+}
+struct Screen:View {
+    @ObservedObject var m:Monitor
+    var controls:some View {
+        VStack(spacing:10) {
+            HStack {
+                Picker("映像",selection:Binding(get:{m.video},set:{m.choose($0)})) {
+                    Text("未選択").tag("")
+                    Text("合成テスト").tag(demo)
+                    ForEach(m.videos,id:\.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
+                }
+                Picker("形式",selection:$m.mode) {
+                    if m.modes.isEmpty { Text("—").tag("") }
+                    ForEach(m.modes,id:\.name) { Text($0.name).tag($0.name) }
+                }.onChange(of:m.mode) { _,s in if !s.isEmpty { m.prefs.set(s,forKey:"mode"+m.video) } }
+                Button("再検出"){ m.refresh() }.disabled(testPath != nil)
+            }.disabled(m.pipe != nil)
+            HStack {
+                Picker("音声",selection:Binding(get:{m.sound},set:{m.sound = $0; m.prefs.set($0,forKey:"audio"+m.video)})) {
+                    Text("なし").tag("")
+                    ForEach(m.sounds,id:\.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
+                }.disabled(m.selected == nil || m.pipe != nil)
+                Toggle("消音",isOn:$m.muted).onChange(of:m.muted){m.adjust()}
+                Slider(value:$m.level).frame(width:110).onChange(of:m.level){m.adjust()}
+                Button(m.pipe == nil ? "開始" : "停止"){ if m.pipe == nil { m.start() } else { m.stop() } }
+                    .disabled(m.video.isEmpty).keyboardShortcut(.return,modifiers:.command)
+                Button("PNG保存"){m.save()}.disabled(m.pipe == nil)
+                Button("全画面"){NSApp.keyWindow?.toggleFullScreen(nil)}
+            }
+            HStack {
+                Text(m.status+"  "+m.measured).monospacedDigit()
+                Spacer()
+                Text("表示切替  ⌘I").foregroundStyle(.secondary)
+            }.font(.caption)
+        }.padding(12).background(.regularMaterial)
+    }
+    var body:some View {
+        VStack(spacing:0) {
+            ZStack {
+                Color.black
+                if let image = m.pattern {
+                    Image(decorative:image,scale:1).resizable().scaledToFit()
+                } else if let p = m.pipe, m.live {
+                    Preview(session:p.session).id(ObjectIdentifier(p))
+                } else {
+                    VStack(spacing:14) {
+                        Image(systemName:"display").font(.system(size:46))
+                        Text("UVC Monitor").font(.title)
+                        Text("映像にはカメラ、音声にはマイクの許可が必要です。開始前に入力を確認してください。").foregroundStyle(.secondary)
+                    }
+                }
+            }.contentShape(Rectangle()).onTapGesture(count:2){ m.clean.toggle() }
+            if !m.clean { controls }
+        }.frame(minWidth:740,minHeight:430).preferredColorScheme(.dark)
+        .alert(m.notice,isPresented:Binding(get:{ !m.notice.isEmpty && testPath == nil },set:{_ in m.notice = ""})){ Button("OK"){} }
+        .onDisappear { m.stop() }
+        .onAppear { if let path = testPath { Task { await check(m,path) } } }
+    }
+}
+@main struct MonitorApp:App {
+    @StateObject var monitor = Monitor()
+    var body:some Scene {
+        Window("UVC Monitor",id:"monitor") { Screen(m:monitor) }
+        .defaultSize(width:1000,height:680)
+        .commands {
+            CommandMenu("モニター") {
+                Button("PNG保存"){monitor.save()}.keyboardShortcut("s").disabled(monitor.pipe == nil)
+                Button("操作パネル切替"){monitor.clean.toggle()}.keyboardShortcut("i")
+            }
+        }
+    }
+}

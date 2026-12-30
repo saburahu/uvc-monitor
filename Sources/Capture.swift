@@ -1,0 +1,105 @@
+import AVFoundation
+import CoreAudio
+import CoreImage
+import AppKit
+
+struct Mode {
+    let format: AVCaptureDevice.Format
+    let duration: CMTime
+    let name: String
+    static func list(_ device: AVCaptureDevice) -> [Mode] {
+        var result = [Mode]()
+        for (i,f) in device.formats.enumerated() {
+            let desc = f.formatDescription
+            let d = desc.dimensions
+            let code = String(decoding: withUnsafeBytes(of: desc.mediaSubType.rawValue.bigEndian) { Array($0) }, as: UTF8.self)
+            for r in f.videoSupportedFrameRateRanges {
+                var times = [r.minFrameDuration]
+                if r.maxFrameDuration != r.minFrameDuration {
+                    times.append(r.maxFrameDuration)
+                    for fps in [24,25,30,50,60,120] where Double(fps) > r.minFrameRate && Double(fps) < r.maxFrameRate {
+                        times.append(CMTime(value: 1, timescale: Int32(fps)))
+                    }
+                }
+                for t in times where t.seconds > 0 {
+                    let rate = String(format: "%.3f", 1/t.seconds)
+                    result.append(Mode(format:f, duration:t, name:"#\(i+1)  \(d.width)×\(d.height)  \(code)  \(rate) fps"))
+                }
+            }
+        }
+        return result
+    }
+}
+
+struct Problem: LocalizedError {
+    let message: String
+    init(_ s:String) { message = s }
+    var errorDescription:String? { message }
+}
+
+final class Frames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    let queue = DispatchQueue(label:"monitor.frames", qos:.userInteractive)
+    private var latest: CIImage?
+    private var start = CACurrentMediaTime()
+    private var count = 0
+    var report: ((String)->Void)?
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard let pixel = sampleBuffer.imageBuffer else { return }
+        latest = CIImage(cvPixelBuffer:pixel)
+        count += 1
+        let now = CACurrentMediaTime()
+        if now-start >= 1 {
+            report?(String(format:"%d×%d   %.1f fps", CVPixelBufferGetWidth(pixel), CVPixelBufferGetHeight(pixel), Double(count)/(now-start)))
+            start = now
+            count = 0
+        }
+    }
+    func snapshot() -> CIImage? { queue.sync { latest } }
+    func synthetic() -> CGImage {
+        let colors:[CIColor] = [.white,.yellow,.cyan,.green,.magenta,.red,.blue,.black]
+        var image = CIImage.empty()
+        for (i,c) in colors.enumerated() {
+            image = CIImage(color:c).cropped(to:CGRect(x:i*240,y:0,width:240,height:1080)).composited(over:image)
+        }
+        queue.sync { latest = image }
+        return CIContext().createCGImage(image, from:image.extent)!
+    }
+    static func save(_ image:CIImage, to url:URL) throws {
+        guard let data = CIContext().pngRepresentation(of:image, format:.RGBA8, colorSpace:CGColorSpace(name:CGColorSpace.sRGB)!) else { throw Problem("PNG変換失敗") }
+        try data.write(to:url,options:.atomic)
+    }
+}
+
+final class Pipeline: @unchecked Sendable {
+    let session = AVCaptureSession()
+    let audio = AVCaptureAudioPreviewOutput()
+    let frames = Frames()
+    func configure(_ video:AVCaptureDevice, _ sound:AVCaptureDevice?, _ mode:Mode, route:AudioRoute) throws {
+        guard route.input == (sound?.uniqueID ?? "") else { throw Problem("音声入力を再選択してください") }
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        for device in [video,sound].compactMap({$0}) {
+            guard device.isConnected && !device.isInUseByAnotherApplication else { throw Problem("切断または使用中です。再接続・他アプリ終了後に再開してください") }
+            let input = try AVCaptureDeviceInput(device:device)
+            guard session.canAddInput(input) else { throw Problem("入力を追加できません") }
+            session.addInput(input)
+        }
+        let data = AVCaptureVideoDataOutput()
+        data.alwaysDiscardsLateVideoFrames = true
+        data.setSampleBufferDelegate(frames,queue:frames.queue)
+        guard session.canAddOutput(data) else { throw Problem("映像出力を追加できません") }
+        session.addOutput(data)
+        if route.enabled {
+            guard session.canAddOutput(audio) else { throw Problem("音声出力を追加できません") }
+            audio.outputDeviceUniqueID = route.outputID
+            audio.volume = route.volume
+            session.addOutput(audio)
+        }
+        guard video.formats.contains(mode.format) else { throw Problem("形式を再選択してください") }
+        try video.lockForConfiguration()
+        defer { video.unlockForConfiguration() }
+        video.activeFormat = mode.format
+        video.activeVideoMinFrameDuration = mode.duration
+        video.activeVideoMaxFrameDuration = mode.duration
+    }
+}
