@@ -1,7 +1,32 @@
 import SwiftUI
 import AVFoundation
 
+enum DisplayAspect:String,CaseIterable {
+    case original, wide, standard
+    var label:String {
+        switch self {
+        case .original: return "入力のまま"
+        case .wide: return "16:9"
+        case .standard: return "4:3"
+        }
+    }
+    var ratio:CGFloat? {
+        switch self {
+        case .original: return nil
+        case .wide: return 16/9
+        case .standard: return 4/3
+        }
+    }
+    func frame(in bounds:CGRect) -> CGRect {
+        guard let ratio, !bounds.isEmpty else { return bounds }
+        return AVMakeRect(aspectRatio:CGSize(width:ratio,height:1), insideRect:bounds)
+    }
+}
+
 final class Surface:NSView {
+    var aspect = DisplayAspect.original {
+        didSet { if aspect != oldValue { needsLayout = true } }
+    }
     let preview:AVCaptureVideoPreviewLayer
     init(frame:NSRect, preview:AVCaptureVideoPreviewLayer) {
         self.preview = preview
@@ -16,11 +41,13 @@ final class Surface:NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        preview.frame = bounds
+        preview.videoGravity = aspect == .original ? .resizeAspect : .resize
+        preview.frame = aspect.frame(in:bounds)
         CATransaction.commit()
     }
 }
 struct Preview:NSViewRepresentable {
+    let aspect:DisplayAspect
     let preview:AVCaptureVideoPreviewLayer
     func makeNSView(context:Context)->Surface {
         if let connection = preview.connection, connection.isVideoMirroringSupported {
@@ -29,7 +56,7 @@ struct Preview:NSViewRepresentable {
         }
         return Surface(frame:.zero,preview:preview)
     }
-    func updateNSView(_ view:Surface, context:Context) {}
+    func updateNSView(_ view:Surface, context:Context) { view.aspect = aspect }
 }
 struct Screen:View {
     @ObservedObject var m:Monitor
@@ -75,6 +102,9 @@ struct Screen:View {
                     }.monospacedDigit()
                 } else { Text(m.status) }
                 Spacer()
+                Picker("縦横比",selection:$m.aspect) {
+                    ForEach(DisplayAspect.allCases,id:\.self) { Text($0.label).tag($0) }
+                }.fixedSize().help("映像全体を指定比率で表示します。PNGは原寸です。")
                 Text("表示切替  ⌘I").foregroundStyle(.secondary)
             }.font(.caption)
         }.padding(12).background(.regularMaterial)
@@ -84,9 +114,9 @@ struct Screen:View {
             ZStack {
                 Color.black
                 if let image = m.pattern {
-                    Image(decorative:image,scale:1).resizable().scaledToFit()
+                    Image(decorative:image,scale:1).resizable().aspectRatio(m.aspect.ratio,contentMode:.fit)
                 } else if let p = m.pipe, m.live {
-                    Preview(preview:p.preview).id(ObjectIdentifier(p))
+                    Preview(aspect:m.aspect,preview:p.preview).id(ObjectIdentifier(p))
                 } else {
                     VStack(spacing:14) {
                         Image(systemName:"display").font(.system(size:46))
@@ -110,6 +140,9 @@ struct Screen:View {
         .commands {
             CommandMenu("モニター") {
                 Button("PNG保存"){monitor.save()}.keyboardShortcut("s").disabled(monitor.pipe == nil)
+                Picker("縦横比",selection:$monitor.aspect) {
+                    ForEach(DisplayAspect.allCases,id:\.self) { Text($0.label).tag($0) }
+                }
                 Button("操作パネル切替"){monitor.clean.toggle()}.keyboardShortcut("i")
             }
         }

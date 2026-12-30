@@ -2,6 +2,10 @@ import SwiftUI
 import AVFoundation
 @MainActor func check(_ m:Monitor,_ path:String) async {
     checkDiagnostics()
+    let area = CGRect(x:0,y:0,width:1600,height:900)
+    requireTest(DisplayAspect.original.frame(in:area) == area)
+    requireTest(DisplayAspect.standard.frame(in:area) == CGRect(x:200,y:0,width:1200,height:900))
+    requireTest(DisplayAspect.wide.frame(in:CGRect(x:0,y:0,width:1600,height:1200)) == CGRect(x:0,y:150,width:1600,height:900))
     func pause() async { try? await Task.sleep(for:.milliseconds(200)) }
     await pause()
     guard let w = NSApp.windows.first(where:{$0.title == "UVC Monitor"}) else { exit(2) }
@@ -26,12 +30,16 @@ import AVFoundation
     m.save()
     requireTest(m.notice.contains("ありません"))
     m.start()
+    m.aspect = .wide
     m.clean = true
     await pause()
     if !w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
     for _ in 0..<25 { await pause(); if w.styleMask.contains(.fullScreen) { break } }
     requireTest(w.styleMask.contains(.fullScreen))
     await pause()
+    m.aspect = .standard
+    await pause()
+    requireTest(m.prefs.string(forKey:"aspect") == "standard")
     let dir = URL(fileURLWithPath:path,isDirectory:true)
     m.save(dir.appendingPathComponent("missing/error.png"))
     for _ in 0..<25 { await pause(); if m.notice.contains("失敗") { break } }

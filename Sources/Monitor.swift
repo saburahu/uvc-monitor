@@ -29,6 +29,9 @@ final class Monitor: NSObject, ObservableObject {
     @Published var video = ""
     @Published var sound = ""
     @Published var mode = ""
+    @Published var aspect = DisplayAspect.original {
+        didSet { prefs.set(aspect.rawValue,forKey:"aspect") }
+    }
     @Published var level = 0.25
     @Published var muted = false
     @Published var status = "入力を選んで開始してください"
@@ -44,6 +47,7 @@ final class Monitor: NSObject, ObservableObject {
     var volume:Float { gain(level,muted:muted) }
     override init() {
         super.init()
+        aspect = DisplayAspect(rawValue:prefs.string(forKey:"aspect") ?? "") ?? .original
         level = prefs.object(forKey:"level") as? Double ?? 0.25
         muted = prefs.bool(forKey:"mute")
         if testPath == nil {

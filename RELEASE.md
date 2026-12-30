@@ -1,4 +1,4 @@
-# UVC Monitor 0.1.4 — release candidate
+# UVC Monitor 0.1.5 — release candidate
 
 Local draft. One Hagibis unit tested. ローカル候補版です。
 
@@ -11,3 +11,4 @@ Upload only UVC-Monitor-arm64.zip and SHA256SUMS from dist after testing. Regene
 - Added requested vs active format verification and independent sample delivery diagnostics.
 - Added the color-bar monitor app icon for standard and Retina displays.
 - Set mode directly at startup and keep preview running on readback mismatch.
+- Added persistent original, 16:9 and 4:3 display options.

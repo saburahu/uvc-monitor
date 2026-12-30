@@ -29,3 +29,5 @@ Formats show device-reported dimensions, FourCC and requested rates including ra
 Version 0.1.1 shows requested settings (設定), AVFoundation device readback (機器) and observed buffer format, dimensions and delivery rate (実測). A match requires the selected format and both frame durations to agree. Output conversion, size differences and delivery rates over 5% outside the active range are reported separately.
 
 0.1.4 sets format and frame durations directly on the selected device immediately after startup. Later checks only report mismatches. Missing sample reports for over six seconds trigger a waiting indicator. Disconnects and session errors still stop the session.
+
+0.1.5 adds a display aspect picker (縦横比) in the controls and モニター menu. Original (default), 16:9 and 4:3 persist across launches. Forced ratios stretch the full frame without cropping. PNG dimensions are unchanged.
