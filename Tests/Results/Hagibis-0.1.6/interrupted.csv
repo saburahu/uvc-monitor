@@ -1,0 +1,2 @@
+pass,requested,device,matched,output,dimensions_ok,frames,seconds,fps,error_pct,result
+1,#16  1280×1024  420v  10.000 fps,1280×1024  420v  10.000 fps,true,1280×1024 420v,true,22,2.1006,9.997,-0.027,FAIL
