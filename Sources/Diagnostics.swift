@@ -53,3 +53,16 @@ struct Diagnostics {
                            sameFormat:format == mode.format,received:received)
     }
 }
+
+// Only the device readback drives reconfiguration. Output conversion and
+// transient delivery jitter must not restart the capture graph.
+struct ModePolicy {
+    enum Action { case accept, retry, reject }
+    private var retries = 0
+    mutating func action(_ reading:Diagnostics) -> Action {
+        if reading.matches { return .accept }
+        guard retries < 2 else { return .reject }
+        retries += 1
+        return .retry
+    }
+}

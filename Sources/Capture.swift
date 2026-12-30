@@ -75,9 +75,27 @@ final class Frames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
 
 final class Pipeline: @unchecked Sendable {
     let session = AVCaptureSession()
+    // Connect once before configuration. Showing the view must not change the graph.
+    lazy var preview = AVCaptureVideoPreviewLayer(session:session)
+    private var policy = ModePolicy()
+    func verify(_ video:AVCaptureDevice, _ mode:Mode, _ sample:Reading?) throws -> Diagnostics {
+        let current = Diagnostics.read(video,mode,sample)
+        switch policy.action(current) {
+        case .accept: return current
+        case .retry:
+            try apply(video,mode)
+            return .read(video,mode,nil)
+        case .reject:
+            throw Problem("設定を維持できず停止 • 機器 " + current.deviceLabel + " • 別の形式を選択してください")
+        }
+    }
     let audio = AVCaptureAudioPreviewOutput()
     let frames = Frames()
     func configure(_ video:AVCaptureDevice, _ sound:AVCaptureDevice?, _ mode:Mode, route:AudioRoute) throws {
+        try connect(video,sound,route:route)
+        try apply(video,mode)
+    }
+    private func connect(_ video:AVCaptureDevice,_ sound:AVCaptureDevice?,route:AudioRoute) throws {
         guard route.input == (sound?.uniqueID ?? "") else { throw Problem("音声入力を再選択してください") }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
@@ -98,7 +116,14 @@ final class Pipeline: @unchecked Sendable {
             audio.volume = route.volume
             session.addOutput(audio)
         }
-        guard video.formats.contains(mode.format) else { throw Problem("形式を再選択してください") }
+    }
+    private func apply(_ video:AVCaptureDevice,_ mode:Mode) throws {
+        guard video.isConnected, video.formats.contains(mode.format),
+              mode.format.videoSupportedFrameRateRanges.contains(where:{
+                  mode.duration >= $0.minFrameDuration && mode.duration <= $0.maxFrameDuration
+              }) else { throw Problem("形式を再選択してください") }
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
         try video.lockForConfiguration()
         defer { video.unlockForConfiguration() }
         video.activeFormat = mode.format

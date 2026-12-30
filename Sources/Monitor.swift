@@ -130,11 +130,23 @@ final class Monitor: NSObject, ObservableObject {
             for name in [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification] {
                 NotificationCenter.default.addObserver(self,selector:#selector(failed),name:name,object:p.session)
             }
-            p.frames.report = { [weak owner = self] info in
-                DispatchQueue.main.async {
-                    guard let self = owner, token == self.generation else { return }
-                    self.diagnostics = .read(v,m,info)
-                    self.lastFrame = Date()
+            _ = p.preview
+            let queue = worker
+            p.frames.report = { [weak owner = self, weak p = p] info in
+                queue.async { [weak p, weak owner] in
+                    guard let p, p.session.isRunning else { return }
+                    do {
+                        let reading = try p.verify(v,m,info)
+                        DispatchQueue.main.async { [weak owner] in
+                            guard let owner, token == owner.generation else { return }
+                            owner.diagnostics = reading
+                            owner.lastFrame = Date()
+                        }
+                    } catch {
+                        DispatchQueue.main.async { [weak owner] in
+                            if owner?.generation == token { owner?.stop(error.localizedDescription) }
+                        }
+                    }
                 }
             }
             let route = AudioRoute(input:sound,volume:volume)
@@ -143,11 +155,12 @@ final class Monitor: NSObject, ObservableObject {
                     try p.configure(v,a,m,route:route)
                     p.session.startRunning()
                     guard p.session.isRunning else { throw Problem("開始失敗 • 使用中または接続を確認") }
+                    let initial = try p.verify(v,m,nil)
                     DispatchQueue.main.async {
                         guard token == self.generation else { return }
                         self.live = true
                         self.status = "LIVE"
-                        self.diagnostics = .read(v,m,self.diagnostics?.received)
+                        self.diagnostics = initial
                         self.lastFrame = Date()
                         self.adjust()
                         self.watch(token)

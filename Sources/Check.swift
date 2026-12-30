@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 @MainActor func check(_ m:Monitor,_ path:String) async {
     checkDiagnostics()
+    checkModeRecovery()
     func pause() async { try? await Task.sleep(for:.milliseconds(200)) }
     await pause()
     guard let w = NSApp.windows.first(where:{$0.title == "UVC Monitor"}) else { exit(2) }
@@ -68,4 +69,27 @@ func requireTest(_ condition:Bool,line:Int = #line) {
         try? "FAIL Check.swift line \(line)".write(to:URL(fileURLWithPath:path).appendingPathComponent("result"),atomically:true,encoding:.utf8)
         exit(1)
     }
+}
+
+func checkModeRecovery() {
+    let desired = Signal(width:1360,height:768,code:kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+    let fallback = Signal(width:1920,height:1080,code:desired.code)
+    let slow = CMTime(value:1,timescale:20)
+    let fast = CMTime(value:1,timescale:60)
+    let output = Signal(width:1920,height:1080,code:kCVPixelFormatType_422YpCbCr8)
+    let mismatch = Diagnostics(active:fallback,shortest:slow,longest:slow,target:fast,
+                               sameFormat:false,received:Reading(signal:output,fps:19.83))
+    let recovered = Diagnostics(active:desired,shortest:fast,longest:fast,target:fast,
+                                sameFormat:true,received:Reading(signal:desired,fps:59.98))
+    let wrongRate = Diagnostics(active:desired,shortest:slow,longest:slow,target:fast,
+                                sameFormat:true,received:nil)
+    var policy = ModePolicy()
+    requireTest(policy.action(mismatch) == .retry)
+    requireTest(policy.action(recovered) == .accept)
+    requireTest(policy.action(wrongRate) == .retry)
+    requireTest(policy.action(wrongRate) == .reject)
+    var converted = ModePolicy()
+    let otherOutput = Diagnostics(active:desired,shortest:fast,longest:fast,target:fast,
+                                  sameFormat:true,received:mismatch.received)
+    requireTest(converted.action(otherOutput) == .accept && !otherOutput.notes.isEmpty)
 }

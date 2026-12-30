@@ -2,8 +2,9 @@ import SwiftUI
 import AVFoundation
 
 final class Surface:NSView {
-    let preview = AVCaptureVideoPreviewLayer()
-    override init(frame:NSRect) {
+    let preview:AVCaptureVideoPreviewLayer
+    init(frame:NSRect, preview:AVCaptureVideoPreviewLayer) {
+        self.preview = preview
         super.init(frame:frame)
         wantsLayer = true
         preview.videoGravity = .resizeAspect
@@ -20,17 +21,15 @@ final class Surface:NSView {
     }
 }
 struct Preview:NSViewRepresentable {
-    let session:AVCaptureSession?
-    func makeNSView(context:Context)->Surface { Surface(frame:.zero) }
-    func updateNSView(_ view:Surface, context:Context) {
-        if view.preview.session !== session {
-            view.preview.session = session
-            if let connection = view.preview.connection, connection.isVideoMirroringSupported {
-                connection.automaticallyAdjustsVideoMirroring = false
-                connection.isVideoMirrored = false
-            }
+    let preview:AVCaptureVideoPreviewLayer
+    func makeNSView(context:Context)->Surface {
+        if let connection = preview.connection, connection.isVideoMirroringSupported {
+            connection.automaticallyAdjustsVideoMirroring = false
+            connection.isVideoMirrored = false
         }
+        return Surface(frame:.zero,preview:preview)
     }
+    func updateNSView(_ view:Surface, context:Context) {}
 }
 struct Screen:View {
     @ObservedObject var m:Monitor
@@ -87,7 +86,7 @@ struct Screen:View {
                 if let image = m.pattern {
                     Image(decorative:image,scale:1).resizable().scaledToFit()
                 } else if let p = m.pipe, m.live {
-                    Preview(session:p.session).id(ObjectIdentifier(p))
+                    Preview(preview:p.preview).id(ObjectIdentifier(p))
                 } else {
                     VStack(spacing:14) {
                         Image(systemName:"display").font(.system(size:46))

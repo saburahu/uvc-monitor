@@ -27,3 +27,5 @@ Selections persist locally. A unique OS-linked USB audio input is suggested for 
 Formats show device-reported dimensions, FourCC and requested rates including range endpoints and common intermediate rates. Live readings measure delivered samples, not source timing. Native audio and video previews share a session. Late video frames are discarded. No custom drift compensation. USB bandwidth, hardware and wireless audio can affect latency and sync. See [test log](WORKLOG.md) and [release draft](RELEASE.md).
 
 Version 0.1.1 shows requested settings (設定), AVFoundation device readback (機器) and observed buffer format, dimensions and delivery rate (実測). A match requires the selected format and both frame durations to agree. Output conversion, size differences and delivery rates over 5% outside the active range are reported separately.
+
+0.1.3 connects preview and outputs before setting the device format and frame durations. Device readback mismatches trigger up to two retries per session, followed by a stop on persistent mismatch. Delivery jitter alone does not trigger retries.

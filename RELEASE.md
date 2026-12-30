@@ -1,4 +1,4 @@
-# UVC Monitor 0.1.2 — release candidate
+# UVC Monitor 0.1.3 — release candidate
 
 Local draft. Hold publication until hardware validation. 実機確認前のローカル候補版です。
 
@@ -10,3 +10,4 @@ Local draft. Hold publication until hardware validation. 実機確認前のロ�
 Upload only UVC-Monitor-arm64.zip and SHA256SUMS from dist after testing. Regenerate checksums and retest after any rebuild.
 - Added requested vs active format verification and independent sample delivery diagnostics.
 - Added the color-bar monitor app icon for standard and Retina displays.
+- Apply capture mode after graph setup and retry on device readback mismatch.
