@@ -2,6 +2,14 @@
 
 [English](README.en.md) · Apple Silicon · Intel x86_64 · [MIT](LICENSE)
 
+## Windows x64（試験版）
+
+[操作・ビルド手順](windows/README.md) · [Windows 試験記録](windows/TESTS.md)
+
+Windows 10/11 x64 向けの未公開ビルドです。ZIP を展開し UVCMonitor.exe を起動します。合成テストは「開始」、実機は映像を選び「形式取得」後に形式と音声を確認して「開始」を押します。Ctrl+Enter で開始・停止、Ctrl+I でパネル切替、Ctrl+S で原寸 PNG、F11 で全画面です。
+
+## macOS 版
+
 ゲーム機などのHDMI映像を、USBキャプチャー経由でMacに表示するモニターアプリです。映像と音声を個別に選べて、全画面でのプレイ中にも原寸のPNGを保存できます。操作画面は日本語です。
 
 ![合成テストモードのカラーバーと操作パネル](Assets/SyntheticPreview.png)

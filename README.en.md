@@ -2,6 +2,14 @@
 
 [日本語](README.md) · Apple Silicon · Intel x86_64 · [MIT](LICENSE)
 
+## Windows x64 preview
+
+[Controls and build instructions](windows/README.md) · [Windows test results](windows/TESTS.md)
+
+The Windows 10/11 x64 preview has not been published. Extract the ZIP and run UVCMonitor.exe. Start (開始) the synthetic test, or select a video device and press 形式取得 to query its modes. Confirm the format and audio before starting. Use Ctrl+Enter to start or stop, Ctrl+I to toggle controls, Ctrl+S for a native-size PNG and F11 for full screen.
+
+## macOS
+
 Use a Mac as a display for a console or other HDMI source connected through a USB capture device. Choose video and audio inputs independently, play in full screen, and capture native-size PNGs. The interface is in Japanese.
 
 ![Synthetic color bars and the Japanese control panel](Assets/SyntheticPreview.png)
