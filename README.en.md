@@ -1,23 +1,36 @@
 # UVC Monitor
 
-[日本語](README.md) · Apple Silicon · macOS 14 or later · [MIT](LICENSE)
+[日本語](README.md) · Apple Silicon · Intel x86_64 · [MIT](LICENSE)
 
 Use a Mac as a display for a console or other HDMI source connected through a USB capture device. Choose video and audio inputs independently, play in full screen, and capture native-size PNGs. The interface is in Japanese.
 
 ![Synthetic color bars and the Japanese control panel](Assets/SyntheticPreview.png)
 
+## [Download v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6)
+
+| Mac | Target | ZIP | SHA-256 |
+| --- | --- | --- | --- |
+| Apple Silicon | macOS 14+ | [arm64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-arm64.zip) | [SHA256SUMS](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS) |
+| Intel | macOS 12 Monterey+ | [x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-x86_64.zip) | [SHA256SUMS-x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS-x86_64) |
+
+Intel is a compatibility build added to the same release. Signature, architecture and minimum OS were verified. Launch and capture on Intel hardware and macOS 12 remain untested. The original tag points to the Apple Silicon source. Use the Intel source link in the release notes for the compatibility changes.
+
 ## Install
 
-Use an Apple Silicon Mac and a macOS-compatible UVC capture device. The synthetic test works without hardware. No additional drivers, packages or developer membership are required by the app.
+Use a Mac and a macOS-compatible UVC capture device. The synthetic test works without hardware. No additional drivers, packages or developer membership are required by the app.
 
 **Build from source** with recent Xcode Command Line Tools and a macOS SDK. From the project root, run
 
 ```sh
 ./build.sh
+# Apple Silicon
 open "dist/UVC Monitor.app"
+# On Intel use open "dist/intel/UVC Monitor.app" instead
 ```
 
-**For a packaged release**, put `UVC-Monitor-arm64.zip` and `SHA256SUMS` from the same release in one folder. Run `shasum -a 256 -c SHA256SUMS` there. After an OK result, extract the archive and move the app to Applications. Builds are ad hoc signed and unnotarized. If macOS blocks a downloaded copy, build from source.
+For Intel builds use Xcode with Intel Swift compatibility libraries. To cross-compile on Apple Silicon, run `./build.sh x86_64` then `./Tests/run.sh x86_64 --verify-only`.
+
+**For a packaged release**, put both files from the same row in one folder. Run `shasum -a 256 -c SHA256SUMS` for Apple Silicon or `shasum -a 256 -c SHA256SUMS-x86_64` for Intel. After an OK result, extract the archive and move the app to Applications. Builds are ad hoc signed and unnotarized. If macOS blocks a downloaded copy, build from source.
 
 ## First run
 
@@ -48,7 +61,7 @@ The picker uses device-reported modes, including endpoints and common rates with
 
 On one Hagibis unit, all 106 combinations matched the selected device settings, dimensions and sample format. After retesting, 105 were within 1% of the requested rate. At 1080p60, 420v delivered 59.997 fps and yuvs delivered 57.093 fps. See [measurements, interruption and retests](Tests/Results/Hagibis-0.1.6/README.md).
 
-Delivery rate does not measure unique HDMI frames or end-to-end latency. USB bandwidth and audio routing can affect latency and sync. There is no custom drift compensation. The deployment target is macOS 14. Runtime testing used macOS 27.3.1.
+Delivery rate does not measure unique HDMI frames or end-to-end latency. USB bandwidth and audio routing can affect latency and sync. There is no custom drift compensation. Hardware testing used Apple Silicon on macOS 27.3.1.
 
 ## Troubleshooting
 

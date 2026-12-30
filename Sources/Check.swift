@@ -11,7 +11,7 @@ import AVFoundation
     requireTest(DisplayAspect.original.frame(in:area) == area)
     requireTest(DisplayAspect.standard.frame(in:area) == CGRect(x:200,y:0,width:1200,height:900))
     requireTest(DisplayAspect.wide.frame(in:CGRect(x:0,y:0,width:1600,height:1200)) == CGRect(x:0,y:150,width:1600,height:900))
-    func pause() async { try? await Task.sleep(for:.milliseconds(200)) }
+    func pause() async { try? await Task.sleep(nanoseconds:200_000_000) }
     await pause()
     guard let w = NSApp.windows.first(where:{$0.title == "UVC Monitor"}) else { exit(2) }
     requireTest(candidate(["A","B"],usb:["B"]) == "B")

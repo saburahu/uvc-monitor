@@ -1,23 +1,36 @@
 # UVC Monitor
 
-[English](README.en.md) · Apple Silicon · macOS 14以降 · [MIT](LICENSE)
+[English](README.en.md) · Apple Silicon · Intel x86_64 · [MIT](LICENSE)
 
 ゲーム機などのHDMI映像を、USBキャプチャー経由でMacに表示するモニターアプリです。映像と音声を個別に選べて、全画面でのプレイ中にも原寸のPNGを保存できます。操作画面は日本語です。
 
 ![合成テストモードのカラーバーと操作パネル](Assets/SyntheticPreview.png)
 
+## ダウンロード · [v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6)
+
+| Mac | 対象OS | ZIP | SHA-256 |
+| --- | --- | --- | --- |
+| Apple Silicon | macOS 14以降 | [arm64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-arm64.zip) | [SHA256SUMS](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS) |
+| Intel | macOS 12 Monterey以降 | [x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-x86_64.zip) | [SHA256SUMS-x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS-x86_64) |
+
+Intel版は同じ0.1.6に後から追加した互換ビルドです。署名・アーキテクチャ・最低OSを確認済みです。Intel実機およびmacOS 12での起動とキャプチャーは未確認です。既存のタグはApple Silicon版公開時のままです。Intel版のソースはリリース本文のリンクを参照してください。
+
 ## インストール
 
-Apple Silicon搭載Macと、macOSが認識するUSB映像入力（UVC）が必要です。合成テストは機器なしで使えます。アプリに追加ドライバ、外部パッケージ、開発者登録は不要です。
+Macと、macOSが認識するUSB映像入力（UVC）が必要です。合成テストは機器なしで使えます。アプリに追加ドライバ、外部パッケージ、開発者登録は不要です。
 
 **ソースからビルドする場合**は、新しいXcode Command Line ToolsとmacOS SDKを用意し、ソースのルートで次を実行します。
 
 ```sh
 ./build.sh
+# Apple Silicon
 open "dist/UVC Monitor.app"
+# Intelでは代わりに open "dist/intel/UVC Monitor.app"
 ```
 
-**配布版を使う場合**は、同じリリースの `UVC-Monitor-arm64.zip` と `SHA256SUMS` を同じフォルダに置き、そのフォルダで `shasum -a 256 -c SHA256SUMS` を実行します。OKを確認後にZIPを展開し、アプリを「アプリケーション」に移動します。アドホック署名で未公証のため、ダウンロード版の起動がブロックされる場合はソースからビルドしてください。
+Intel向けはIntel用Swift互換ライブラリを含むXcodeを推奨します。Apple Siliconからも `./build.sh x86_64` で作成し、`./Tests/run.sh x86_64 --verify-only` で起動せず検証できます。
+
+**配布版を使う場合**は表の同じ行の2点を同じフォルダに置き、Apple Siliconなら `shasum -a 256 -c SHA256SUMS`、Intelなら `shasum -a 256 -c SHA256SUMS-x86_64` を実行します。OKを確認後にZIPを展開し、アプリを「アプリケーション」に移動します。アドホック署名で未公証のため、ダウンロード版の起動がブロックされる場合はソースからビルドしてください。
 
 ## 最初の使い方
 
@@ -48,7 +61,7 @@ open "dist/UVC Monitor.app"
 
 **実機試験**ではHagibis 1台の全106通りで機器設定・受信形式・寸法が一致しました。再測定後、105通りが目標fpsの±1%以内でした。1080p60では420vが59.997fps、yuvsが57.093fpsでした。[全測定値と中断・再試験の記録](Tests/Results/Hagibis-0.1.6/README.md)
 
-受信fpsはHDMI信号の固有フレーム数や表示遅延を表しません。USB帯域や音声出力経路により遅延や音ズレが生じることがあります。独自の音ズレ補正はありません。macOS 14はビルド対象の下限で、実行試験はmacOS 27.3.1で行いました。
+受信fpsはHDMI信号の固有フレーム数や表示遅延を表しません。USB帯域や音声出力経路により遅延や音ズレが生じることがあります。独自の音ズレ補正はありません。実機試験はApple SiliconのmacOS 27.3.1で行いました。
 
 ## 映像や音声が出ないとき
 

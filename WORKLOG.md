@@ -65,3 +65,8 @@ e2ac81057633ad1c860f65950050c3f225789e7f3c8e35f367f4edb561a9a293  UVC-Monitor-ar
 ### 0.1.6 実機全形式再試験
 
 [Hagibis全106通り](Tests/Results/Hagibis-0.1.6/README.md)で機器設定・受信寸法・FourCCが一致。再測定後105件がfps誤差±1%以内。1080p yuvs 60fpsは57.093fps。80件目で一度中断し再開。計測ビルドのみ使用し配布物の変更なし。
+
+### 0.1.6 Intel 互換ビルド
+
+x86_64はmacOS 12.0以降を対象にWindowGroupと旧機器列挙APIを使用。Xcodeでクロスビルドし、ZIP展開、署名、Mach-OとInfo.plistの最低OS、アーキテクチャを確認。互換画面の合成試験はApple Silicon上で実施。Intel実機・Montereyでの起動・キャプチャーは未確認。既存のarm64配布物とタグは変更なし。
+fc68b169610213ec426b17be19edf1dbd9da2beaeb7063d4808409e700154273  UVC-Monitor-x86_64.zip

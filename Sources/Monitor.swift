@@ -62,8 +62,17 @@ final class Monitor: NSObject, ObservableObject {
     }
     func refresh() {
         guard testPath == nil else { return }
-        videos = AVCaptureDevice.DiscoverySession(deviceTypes:[.external,.builtInWideAngleCamera,.continuityCamera],mediaType:.video,position:.unspecified).devices
-        sounds = AVCaptureDevice.DiscoverySession(deviceTypes:[.microphone,.external],mediaType:.audio,position:.unspecified).devices
+        let videoTypes:[AVCaptureDevice.DeviceType]
+        let audioTypes:[AVCaptureDevice.DeviceType]
+        if #available(macOS 14, *) {
+            videoTypes = [.external,.builtInWideAngleCamera,.continuityCamera]
+            audioTypes = [.microphone,.external]
+        } else {
+            videoTypes = [.externalUnknown,.builtInWideAngleCamera]
+            audioTypes = [.builtInMicrophone,.externalUnknown]
+        }
+        videos = AVCaptureDevice.DiscoverySession(deviceTypes:videoTypes,mediaType:.video,position:.unspecified).devices
+        sounds = AVCaptureDevice.DiscoverySession(deviceTypes:audioTypes,mediaType:.audio,position:.unspecified).devices
         if pipe != nil {
             if video == demo || (selected != nil && (sound.isEmpty || sounds.contains { $0.uniqueID == sound })) { return }
             stop("入力切断 • 再接続後に開始してください")

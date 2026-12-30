@@ -71,7 +71,7 @@ struct Screen:View {
                 Picker("形式",selection:$m.mode) {
                     if m.modes.isEmpty { Text("—").tag("") }
                     ForEach(m.modes,id:\.name) { Text($0.name).tag($0.name) }
-                }.onChange(of:m.mode) { _,s in if !s.isEmpty { m.prefs.set(s,forKey:"mode"+m.video) } }
+                }.onChange(of:m.mode) { s in if !s.isEmpty { m.prefs.set(s,forKey:"mode"+m.video) } }
                 Button("再検出"){ m.refresh() }.disabled(testPath != nil)
             }.disabled(m.pipe != nil)
             HStack {
@@ -79,8 +79,8 @@ struct Screen:View {
                     Text("なし").tag("")
                     ForEach(m.sounds,id:\.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
                 }.disabled(m.selected == nil || m.pipe != nil)
-                Toggle("消音",isOn:$m.muted).onChange(of:m.muted){m.adjust()}
-                Slider(value:$m.level).frame(width:110).onChange(of:m.level){m.adjust()}
+                Toggle("消音",isOn:$m.muted).onChange(of:m.muted){ _ in m.adjust()}
+                Slider(value:$m.level).frame(width:110).onChange(of:m.level){ _ in m.adjust()}
                 Button(m.pipe == nil ? "開始" : "停止"){ if m.pipe == nil { m.start() } else { m.stop() } }
                     .disabled(m.video.isEmpty).keyboardShortcut(.return,modifiers:.command)
                 Button("PNG保存"){m.save()}.disabled(m.pipe == nil)
@@ -135,16 +135,25 @@ struct Screen:View {
 @main struct MonitorApp:App {
     @StateObject var monitor = Monitor()
     var body:some Scene {
-        Window("UVC Monitor",id:"monitor") { Screen(m:monitor) }
-        .defaultSize(width:1000,height:680)
-        .commands {
-            CommandMenu("モニター") {
-                Button("PNG保存"){monitor.save()}.keyboardShortcut("s").disabled(monitor.pipe == nil)
-                Picker("縦横比",selection:$monitor.aspect) {
-                    ForEach(DisplayAspect.allCases,id:\.self) { Text($0.label).tag($0) }
-                }
-                Button("操作パネル切替"){monitor.clean.toggle()}.keyboardShortcut("i")
+        #if arch(x86_64) || TEST_MONTEREY_UI
+        WindowGroup("UVC Monitor") { Screen(m:monitor) }
+            .commands {
+                CommandGroup(replacing:.newItem) {}
+                monitorCommands
             }
+        #else
+        Window("UVC Monitor",id:"monitor") { Screen(m:monitor) }
+            .defaultSize(width:1000,height:680)
+            .commands { monitorCommands }
+        #endif
+    }
+    private var monitorCommands:some Commands {
+        CommandMenu("モニター") {
+            Button("PNG保存"){monitor.save()}.keyboardShortcut("s").disabled(monitor.pipe == nil)
+            Picker("縦横比",selection:$monitor.aspect) {
+                ForEach(DisplayAspect.allCases,id:\.self) { Text($0.label).tag($0) }
+            }
+            Button("操作パネル切替"){monitor.clean.toggle()}.keyboardShortcut("i")
         }
     }
 }
