@@ -1,4 +1,8 @@
-# 0.1.0 作業・試験記録
+# 開発・試験記録
+
+各項目はそのバージョン当時の記録です。[0.1.6の実機試験](Tests/Results/Hagibis-0.1.6/README.md)
+
+## 0.1.0
 
 独立したGitリポジトリにSwiftUI/AppKitとAVFoundationで実装。AppleのAPI資料とSDKヘッダを確認。macOS非対応のinputPriority指定を除き、activeFormatとフレーム期間を設定。プレビューはセッション開始後に接続。切断時は停止し、入力を勝手に切り替えない。ZIPから拡張属性とACLを除外。
 
@@ -17,7 +21,7 @@ Tests/run.sh で Launch Services 経由で展開済み.appを --self-test 付き
 e490a92df34944f2a24c654d1a16757830719c076085694232921ee887462695
 ```
 
-## 公開前に本人の許可後、実機で確認すること
+### 0.1.0時点の実機試験計画
 
 - macOS 14 / M1 Proで通常起動、初回許可・拒否と復帰、内蔵入力が自動起動しないこと
 - UVC/UACの関連付け、手動変更、競合、USB抜き差し、再検出、再起動後の設定
