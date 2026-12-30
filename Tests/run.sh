@@ -10,7 +10,8 @@ for i in {1..40}; do
   if [[ -f "$dir/result" ]]; then break; fi
   sleep 1
 done
-grep PASS "$dir/result"
+cat "$dir/result"
+grep -q PASS "$dir/result"
 sips -g pixelWidth -g pixelHeight -g profile "$dir/pattern.png" | tee "$dir/info"
 grep 'pixelWidth: 1920' "$dir/info"
 grep 'pixelHeight: 1080' "$dir/info"

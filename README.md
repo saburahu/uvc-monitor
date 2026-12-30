@@ -32,3 +32,7 @@ distにアドホック署名済みアプリ、UVC-Monitor-arm64.zip、SHA256SUMS
 - [試験記録](WORKLOG.md)・[リリース候補](RELEASE.md)
 
 Apple資料 [Capture setup](https://developer.apple.com/documentation/avfoundation/capture-setup) / [AVCaptureVideoPreviewLayer](https://developer.apple.com/documentation/avfoundation/avcapturevideopreviewlayer) / [AVCaptureDevice](https://developer.apple.com/documentation/avfoundation/avcapturedevice/)
+
+## 0.1.1 設定の確認
+
+開始すると「設定」に選択値、「機器」にAVFoundationのactiveFormatとフレーム期間から算出したfps、「実測」に受信ピクセルバッファの寸法・形式と約1秒間の受信fpsが出ます。機器の形式と最小・最大フレーム期間が要求と一致した場合のみ緑の一致表示になります。出力変換、寸法差、機器の範囲から5%を超えて外れる受信fpsは別々に表示します。USB上の転送形式やHDMI信号そのものは判定しません。

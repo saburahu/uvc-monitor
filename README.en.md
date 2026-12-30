@@ -25,3 +25,5 @@ Selections persist locally. A unique OS-linked USB audio input is suggested for 
 全画面 or the green window control toggles full screen. Cmd-I or double-click toggles controls. Cmd-S captures the latest sample before opening the save dialog. PNG uses sample dimensions and 8-bit sRGB without display borders or UI. HDR and original metadata are not preserved. Missing color tags may affect accuracy.
 
 Formats show device-reported dimensions, FourCC and requested rates including range endpoints and common intermediate rates. Live readings measure delivered samples, not source timing. Native audio and video previews share a session. Late video frames are discarded. No custom drift compensation. USB bandwidth, hardware and wireless audio can affect latency and sync. See [test log](WORKLOG.md) and [release draft](RELEASE.md).
+
+Version 0.1.1 shows requested settings (設定), AVFoundation device readback (機器) and observed buffer format, dimensions and delivery rate (実測). A match requires the selected format and both frame durations to agree. Output conversion, size differences and delivery rates over 5% outside the active range are reported separately.

@@ -61,7 +61,20 @@ struct Screen:View {
                 Button("全画面"){NSApp.keyWindow?.toggleFullScreen(nil)}
             }
             HStack {
-                Text(m.status+"  "+m.measured).monospacedDigit()
+                if let d = m.diagnostics {
+                    VStack(alignment:.leading,spacing:4) {
+                        HStack {
+                            Text("設定   " + m.mode)
+                            Label(d.result,systemImage:d.matches ? "checkmark.circle" : "exclamationmark.triangle")
+                                .foregroundStyle(d.matches ? Color.green : Color.orange)
+                        }
+                        Text("機器   " + d.deviceLabel)
+                        HStack {
+                            Text("実測   " + (d.received?.label ?? "—"))
+                            Text(d.notes).foregroundStyle(.orange)
+                        }
+                    }.monospacedDigit()
+                } else { Text(m.status) }
                 Spacer()
                 Text("表示切替  ⌘I").foregroundStyle(.secondary)
             }.font(.caption)

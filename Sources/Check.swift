@@ -1,46 +1,71 @@
 import SwiftUI
 import AVFoundation
 @MainActor func check(_ m:Monitor,_ path:String) async {
+    checkDiagnostics()
     func pause() async { try? await Task.sleep(for:.milliseconds(200)) }
     await pause()
     guard let w = NSApp.windows.first(where:{$0.title == "UVC Monitor"}) else { exit(2) }
-    precondition(candidate(["A","B"],usb:["B"]) == "B")
-    precondition(candidate(["A","B"],usb:["A","B"]).isEmpty)
-    precondition(candidate(["A"],usb:["B"]).isEmpty)
-    precondition(gain(0.5,muted:true)==0 && gain(0.5,muted:false)==0.5)
+    requireTest(candidate(["A","B"],usb:["B"]) == "B")
+    requireTest(candidate(["A","B"],usb:["A","B"]).isEmpty)
+    requireTest(candidate(["A"],usb:["B"]).isEmpty)
+    requireTest(gain(0.5,muted:true)==0 && gain(0.5,muted:false)==0.5)
     let route = AudioRoute(input:"USB",volume:gain(0.25,muted:false))
-    precondition(route.enabled && route.outputID == nil && route.volume == 0.25)
-    precondition(!AudioRoute(input:"",volume:0).enabled)
-    precondition(available("USB",in:["built-in"]).isEmpty)
-    precondition(available("USB",in:["built-in","USB"]) == "USB")
+    requireTest(route.enabled && route.outputID == nil && route.volume == 0.25)
+    requireTest(!AudioRoute(input:"",volume:0).enabled)
+    requireTest(available("USB",in:["built-in"]).isEmpty)
+    requireTest(available("USB",in:["built-in","USB"]) == "USB")
     m.choose(demo)
-    precondition(m.prefs.string(forKey:"video") == demo)
+    requireTest(m.prefs.string(forKey:"video") == demo)
     m.start()
-    precondition(m.pattern != nil)
+    requireTest(m.pattern != nil)
     m.failed(Notification(name:AVCaptureSession.runtimeErrorNotification,object:m.pipe!.session))
     await pause()
-    precondition(m.status.contains("再開"))
-    precondition(m.pipe == nil && m.pattern == nil)
+    requireTest(m.status.contains("再開"))
+    requireTest(m.pipe == nil && m.pattern == nil)
     m.save()
-    precondition(m.notice.contains("ありません"))
+    requireTest(m.notice.contains("ありません"))
     m.start()
     m.clean = true
     await pause()
-    w.toggleFullScreen(nil)
+    if !w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
     for _ in 0..<25 { await pause(); if w.styleMask.contains(.fullScreen) { break } }
-    precondition(w.styleMask.contains(.fullScreen))
+    requireTest(w.styleMask.contains(.fullScreen))
     await pause()
     let dir = URL(fileURLWithPath:path,isDirectory:true)
     m.save(dir.appendingPathComponent("missing/error.png"))
     for _ in 0..<25 { await pause(); if m.notice.contains("失敗") { break } }
-    precondition(m.notice.contains("失敗"))
+    requireTest(m.notice.contains("失敗"))
     m.save(dir.appendingPathComponent("pattern.png"))
     for _ in 0..<25 { await pause(); if m.notice.contains("保存完了") { break } }
-    precondition(m.notice.contains("保存完了"))
+    requireTest(m.notice.contains("保存完了"))
     w.toggleFullScreen(nil)
     for _ in 0..<25 { await pause(); if !w.styleMask.contains(.fullScreen) { break } }
-    precondition(!w.styleMask.contains(.fullScreen))
+    requireTest(!w.styleMask.contains(.fullScreen))
     m.stop()
     try! "PASS".write(to:dir.appendingPathComponent("result"),atomically:true,encoding:.utf8)
     NSApp.terminate(nil)
+}
+
+func checkDiagnostics() {
+    let a = Signal(width:1920,height:1080,code:kCVPixelFormatType_422YpCbCr8_yuvs)
+    let b = Signal(width:1280,height:720,code:kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+    let t = CMTime(value:1,timescale:60)
+    func mock(_ duration:CMTime,_ same:Bool,_ reading:Reading?) -> Diagnostics {
+        Diagnostics(active:a,shortest:duration,longest:duration,target:t,sameFormat:same,received:reading)
+    }
+    let ok = mock(t,true,Reading(signal:a,fps:59.94))
+    requireTest(ok.matches && ok.notes.isEmpty && ok.deviceLabel.contains("yuvs"))
+    let converted = mock(t,true,Reading(signal:b,fps:30))
+    requireTest(converted.matches && converted.received!.label.contains("420v"))
+    for note in ["寸法","形式変換","fps"] { requireTest(converted.notes.contains(note)) }
+    requireTest(!mock(t,false,nil).matches)
+    requireTest(!mock(.invalid,true,nil).verified)
+    requireTest(!mock(CMTime(value:1001,timescale:60000),true,nil).matches)
+}
+
+func requireTest(_ condition:Bool,line:Int = #line) {
+    if !condition, let path = testPath {
+        try? "FAIL Check.swift line \(line)".write(to:URL(fileURLWithPath:path).appendingPathComponent("result"),atomically:true,encoding:.utf8)
+        exit(1)
+    }
 }

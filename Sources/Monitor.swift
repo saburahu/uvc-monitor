@@ -32,7 +32,7 @@ final class Monitor: NSObject, ObservableObject {
     @Published var level = 0.25
     @Published var muted = false
     @Published var status = "入力を選んで開始してください"
-    @Published var measured = ""
+    @Published var diagnostics:Diagnostics?
     @Published var pipe:Pipeline?
     @Published var pattern:CGImage?
     @Published var notice = ""
@@ -98,7 +98,7 @@ final class Monitor: NSObject, ObservableObject {
         live = false
         pipe = nil
         pattern = nil
-        measured = ""
+        diagnostics = nil
         clean = false
         status = message
     }
@@ -133,7 +133,7 @@ final class Monitor: NSObject, ObservableObject {
             p.frames.report = { [weak owner = self] info in
                 DispatchQueue.main.async {
                     guard let self = owner, token == self.generation else { return }
-                    self.measured = info
+                    self.diagnostics = .read(v,m,info)
                     self.lastFrame = Date()
                 }
             }
@@ -146,7 +146,8 @@ final class Monitor: NSObject, ObservableObject {
                     DispatchQueue.main.async {
                         guard token == self.generation else { return }
                         self.live = true
-                        self.status = "LIVE • 実測"
+                        self.status = "LIVE"
+                        self.diagnostics = .read(v,m,self.diagnostics?.received)
                         self.lastFrame = Date()
                         self.adjust()
                         self.watch(token)

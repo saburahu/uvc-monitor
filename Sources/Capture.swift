@@ -40,17 +40,20 @@ struct Problem: LocalizedError {
 final class Frames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let queue = DispatchQueue(label:"monitor.frames", qos:.userInteractive)
     private var latest: CIImage?
-    private var start = CACurrentMediaTime()
+    private var start:Double?
     private var count = 0
-    var report: ((String)->Void)?
+    var report: ((Reading)->Void)?
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixel = sampleBuffer.imageBuffer else { return }
         latest = CIImage(cvPixelBuffer:pixel)
-        count += 1
         let now = CACurrentMediaTime()
+        guard let start else { self.start = now; return }
+        count += 1
         if now-start >= 1 {
-            report?(String(format:"%d×%d   %.1f fps", CVPixelBufferGetWidth(pixel), CVPixelBufferGetHeight(pixel), Double(count)/(now-start)))
-            start = now
+            let signal = Signal(width:CVPixelBufferGetWidth(pixel),height:CVPixelBufferGetHeight(pixel),
+                                code:CVPixelBufferGetPixelFormatType(pixel))
+            report?(Reading(signal:signal,fps:Double(count)/(now-start)))
+            self.start = now
             count = 0
         }
     }
