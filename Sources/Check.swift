@@ -2,7 +2,6 @@ import SwiftUI
 import AVFoundation
 @MainActor func check(_ m:Monitor,_ path:String) async {
     checkDiagnostics()
-    checkModeRecovery()
     func pause() async { try? await Task.sleep(for:.milliseconds(200)) }
     await pause()
     guard let w = NSApp.windows.first(where:{$0.title == "UVC Monitor"}) else { exit(2) }
@@ -19,6 +18,7 @@ import AVFoundation
     requireTest(m.prefs.string(forKey:"video") == demo)
     m.start()
     requireTest(m.pattern != nil)
+    checkModeRecovery(m)
     m.failed(Notification(name:AVCaptureSession.runtimeErrorNotification,object:m.pipe!.session))
     await pause()
     requireTest(m.status.contains("再開"))
@@ -71,7 +71,7 @@ func requireTest(_ condition:Bool,line:Int = #line) {
     }
 }
 
-func checkModeRecovery() {
+@MainActor func checkModeRecovery(_ monitor:Monitor) {
     let desired = Signal(width:1360,height:768,code:kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
     let fallback = Signal(width:1920,height:1080,code:desired.code)
     let slow = CMTime(value:1,timescale:20)
@@ -83,13 +83,14 @@ func checkModeRecovery() {
                                 sameFormat:true,received:Reading(signal:desired,fps:59.98))
     let wrongRate = Diagnostics(active:desired,shortest:slow,longest:slow,target:fast,
                                 sameFormat:true,received:nil)
-    var policy = ModePolicy()
-    requireTest(policy.action(mismatch) == .retry)
-    requireTest(policy.action(recovered) == .accept)
-    requireTest(policy.action(wrongRate) == .retry)
-    requireTest(policy.action(wrongRate) == .reject)
-    var converted = ModePolicy()
-    let otherOutput = Diagnostics(active:desired,shortest:fast,longest:fast,target:fast,
-                                  sameFormat:true,received:mismatch.received)
-    requireTest(converted.action(otherOutput) == .accept && !otherOutput.notes.isEmpty)
+    let pipe = monitor.pipe
+    for _ in 0..<30 {
+        monitor.receive(mismatch)
+        requireTest(monitor.pipe === pipe && monitor.diagnostics?.matches == false)
+    }
+    monitor.receive(wrongRate)
+    requireTest(monitor.pipe === pipe)
+    monitor.stalled = true
+    monitor.receive(recovered)
+    requireTest(monitor.diagnostics?.matches == true && !monitor.stalled)
 }

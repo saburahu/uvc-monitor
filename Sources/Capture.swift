@@ -77,17 +77,16 @@ final class Pipeline: @unchecked Sendable {
     let session = AVCaptureSession()
     // Connect once before configuration. Showing the view must not change the graph.
     lazy var preview = AVCaptureVideoPreviewLayer(session:session)
-    private var policy = ModePolicy()
-    func verify(_ video:AVCaptureDevice, _ mode:Mode, _ sample:Reading?) throws -> Diagnostics {
-        let current = Diagnostics.read(video,mode,sample)
-        switch policy.action(current) {
-        case .accept: return current
-        case .retry:
+    // On macOS committing another session transaction can restore the preset.
+    // Apply once directly after startRunning; subsequent reports are read-only.
+    func applyAfterStart(_ video:AVCaptureDevice,_ mode:Mode) -> Diagnostics {
+        do {
             try apply(video,mode)
+        } catch {
+            // A busy or disconnected device must not tear down a working preview.
             return .read(video,mode,nil)
-        case .reject:
-            throw Problem("設定を維持できず停止 • 機器 " + current.deviceLabel + " • 別の形式を選択してください")
         }
+        return .read(video,mode,nil)
     }
     let audio = AVCaptureAudioPreviewOutput()
     let frames = Frames()
@@ -122,8 +121,9 @@ final class Pipeline: @unchecked Sendable {
               mode.format.videoSupportedFrameRateRanges.contains(where:{
                   mode.duration >= $0.minFrameDuration && mode.duration <= $0.maxFrameDuration
               }) else { throw Problem("形式を再選択してください") }
-        session.beginConfiguration()
-        defer { session.commitConfiguration() }
+        let batch = !session.isRunning
+        if batch { session.beginConfiguration() }
+        defer { if batch { session.commitConfiguration() } }
         try video.lockForConfiguration()
         defer { video.unlockForConfiguration() }
         video.activeFormat = mode.format

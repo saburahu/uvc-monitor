@@ -2,7 +2,7 @@
 
 [日本語](README.md) · MIT · Apple Silicon, macOS 14 or later
 
-A native Japanese-language HDMI capture monitor for USB UVC devices, targeting M1 Pro. Hardware validation is pending. No networking, ads, purchases, accounts, recording, streaming or copy protection bypass.
+A native Japanese-language HDMI capture monitor for USB UVC devices, targeting M1 Pro. Video reception tested on one Hagibis unit. No networking, ads, purchases, accounts, recording, streaming or copy protection bypass.
 
 ## Build and test
 
@@ -28,4 +28,4 @@ Formats show device-reported dimensions, FourCC and requested rates including ra
 
 Version 0.1.1 shows requested settings (設定), AVFoundation device readback (機器) and observed buffer format, dimensions and delivery rate (実測). A match requires the selected format and both frame durations to agree. Output conversion, size differences and delivery rates over 5% outside the active range are reported separately.
 
-0.1.3 connects preview and outputs before setting the device format and frame durations. Device readback mismatches trigger up to two retries per session, followed by a stop on persistent mismatch. Delivery jitter alone does not trigger retries.
+0.1.4 sets format and frame durations directly on the selected device immediately after startup. Later checks only report mismatches. Missing sample reports for over six seconds trigger a waiting indicator. Disconnects and session errors still stop the session.

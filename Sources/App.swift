@@ -69,8 +69,8 @@ struct Screen:View {
                         }
                         Text("機器   " + d.deviceLabel)
                         HStack {
-                            Text("実測   " + (d.received?.label ?? "—"))
-                            Text(d.notes).foregroundStyle(.orange)
+                            Text(m.stalled ? "受信待ち • 入力信号を確認してください" : "実測   " + (d.received?.label ?? "—"))
+                            Text(m.stalled ? "" : d.notes).foregroundStyle(.orange)
                         }
                     }.monospacedDigit()
                 } else { Text(m.status) }

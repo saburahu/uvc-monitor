@@ -96,6 +96,7 @@ final class Monitor: NSObject, ObservableObject {
             if pattern == nil { worker.async { p.session.stopRunning() } }
         }
         live = false
+        stalled = false
         pipe = nil
         pattern = nil
         diagnostics = nil
@@ -135,17 +136,10 @@ final class Monitor: NSObject, ObservableObject {
             p.frames.report = { [weak owner = self, weak p = p] info in
                 queue.async { [weak p, weak owner] in
                     guard let p, p.session.isRunning else { return }
-                    do {
-                        let reading = try p.verify(v,m,info)
-                        DispatchQueue.main.async { [weak owner] in
-                            guard let owner, token == owner.generation else { return }
-                            owner.diagnostics = reading
-                            owner.lastFrame = Date()
-                        }
-                    } catch {
-                        DispatchQueue.main.async { [weak owner] in
-                            if owner?.generation == token { owner?.stop(error.localizedDescription) }
-                        }
+                    let reading = Diagnostics.read(v,m,info)
+                    DispatchQueue.main.async { [weak owner] in
+                        guard let owner, token == owner.generation else { return }
+                        owner.receive(reading)
                     }
                 }
             }
@@ -155,7 +149,7 @@ final class Monitor: NSObject, ObservableObject {
                     try p.configure(v,a,m,route:route)
                     p.session.startRunning()
                     guard p.session.isRunning else { throw Problem("開始失敗 • 使用中または接続を確認") }
-                    let initial = try p.verify(v,m,nil)
+                    let initial = p.applyAfterStart(v,m)
                     DispatchQueue.main.async {
                         guard token == self.generation else { return }
                         self.live = true
@@ -171,11 +165,17 @@ final class Monitor: NSObject, ObservableObject {
             }
         }
     }
+    func receive(_ reading:Diagnostics) {
+        diagnostics = reading
+        lastFrame = Date()
+        stalled = false
+    }
+    @Published var stalled = false
     func watch(_ token:Int) {
         DispatchQueue.main.asyncAfter(deadline:.now()+2) {
             guard self.generation == token else { return }
-            if Date().timeIntervalSince(self.lastFrame)>6 { self.stop("フレーム受信停止 • 入力確認後に再開") }
-            else { self.watch(token) }
+            self.stalled = Date().timeIntervalSince(self.lastFrame) > 6
+            self.watch(token)
         }
     }
     func save(_ target:URL? = nil) {
