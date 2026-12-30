@@ -2,6 +2,11 @@ import SwiftUI
 import AVFoundation
 @MainActor func check(_ m:Monitor,_ path:String) async {
     checkDiagnostics()
+    requireTest(prefersNative(kCVPixelFormatType_422YpCbCr8_yuvs))
+    requireTest(prefersNative(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange))
+    requireTest(!prefersNative(kCMVideoCodecType_JPEG))
+    requireTest(!prefersNative(kCMVideoCodecType_H264))
+    requireTest(!prefersNative(0))
     let area = CGRect(x:0,y:0,width:1600,height:900)
     requireTest(DisplayAspect.original.frame(in:area) == area)
     requireTest(DisplayAspect.standard.frame(in:area) == CGRect(x:200,y:0,width:1200,height:900))

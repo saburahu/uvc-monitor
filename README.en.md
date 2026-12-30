@@ -31,3 +31,5 @@ Version 0.1.1 shows requested settings (設定), AVFoundation device readback (�
 0.1.4 sets format and frame durations directly on the selected device immediately after startup. Later checks only report mismatches. Missing sample reports for over six seconds trigger a waiting indicator. Disconnects and session errors still stop the session.
 
 0.1.5 adds a display aspect picker (縦横比) in the controls and モニター menu. Original (default), 16:9 and 4:3 persist across launches. Forced ratios stretch the full frame without cropping. PNG dimensions are unchanged.
+
+0.1.6 requests native sample delivery before startup for 420v, 420f, yuvs, 2vuy and BGRA. Other inputs keep the default uncompressed output. If no pixel buffer arrives within three seconds, the app switches back to default output once and reapplies the mode. Matching FourCCs describe the sample output only. USB transport, internal preview conversion and latency are not inferred. PNG export still converts to sRGB.

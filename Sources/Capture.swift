@@ -73,6 +73,19 @@ final class Frames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 }
 
+// Native delivery can also mean compressed samples without a CVPixelBuffer.
+// Restrict it to common Core Image compatible uncompressed formats.
+func prefersNative(_ code:OSType) -> Bool {
+    switch code {
+    case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+         kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+         kCVPixelFormatType_422YpCbCr8_yuvs,
+         kCVPixelFormatType_422YpCbCr8,
+         kCVPixelFormatType_32BGRA: return true
+    default: return false
+    }
+}
+
 final class Pipeline: @unchecked Sendable {
     let session = AVCaptureSession()
     // Connect once before configuration. Showing the view must not change the graph.
@@ -88,9 +101,21 @@ final class Pipeline: @unchecked Sendable {
         }
         return .read(video,mode,nil)
     }
+    private let data = AVCaptureVideoDataOutput()
+    private var nativeRequested = false
+    // Called on the serial session queue once, never in the frame callback.
+    func fallbackIfNeeded(_ video:AVCaptureDevice, _ mode:Mode) {
+        guard session.isRunning, nativeRequested, frames.snapshot() == nil else { return }
+        nativeRequested = false
+        data.videoSettings = nil
+        // Changing output settings may reset the device to the session preset.
+        _ = applyAfterStart(video,mode)
+    }
     let audio = AVCaptureAudioPreviewOutput()
     let frames = Frames()
     func configure(_ video:AVCaptureDevice, _ sound:AVCaptureDevice?, _ mode:Mode, route:AudioRoute) throws {
+        nativeRequested = prefersNative(mode.format.formatDescription.mediaSubType.rawValue)
+        if nativeRequested { data.videoSettings = [:] }
         try connect(video,sound,route:route)
         try apply(video,mode)
     }
@@ -104,7 +129,6 @@ final class Pipeline: @unchecked Sendable {
             guard session.canAddInput(input) else { throw Problem("入力を追加できません") }
             session.addInput(input)
         }
-        let data = AVCaptureVideoDataOutput()
         data.alwaysDiscardsLateVideoFrames = true
         data.setSampleBufferDelegate(frames,queue:frames.queue)
         guard session.canAddOutput(data) else { throw Problem("映像出力を追加できません") }

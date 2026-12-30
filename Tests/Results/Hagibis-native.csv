@@ -1,0 +1,19 @@
+strategy,requested,device,matched,output,dimensions_ok,frames,seconds,fps,error_pct,result,png_dimensions
+native,#17  1360×768  yuvs  60.000 fps,1360×768  yuvs  60.000 fps,true,1360×768 yuvs,true,196,3.2504,59.992,-0.014,PASS,1360x768
+native,#18  1360×768  420v  60.000 fps,1360×768  420v  60.000 fps,true,1360×768 420v,true,196,3.2517,59.969,-0.053,PASS,1360x768
+native,#19  1920×1080  yuvs  60.000 fps,1920×1080  yuvs  60.000 fps,true,1920×1080 yuvs,true,186,3.2597,56.753,-5.411,FAIL,1920x1080
+native,#20  1920×1080  420v  60.000 fps,1920×1080  420v  60.000 fps,true,1920×1080 420v,true,196,3.2604,59.808,-0.321,PASS,1920x1080
+native,#21  2560×1440  yuvs  30.000 fps,2560×1440  yuvs  30.000 fps,true,2560×1440 yuvs,true,98,3.2337,29.997,-0.011,PASS,2560x1440
+native,#22  2560×1440  420v  30.000 fps,2560×1440  420v  30.000 fps,true,2560×1440 420v,true,98,3.2303,30.028,0.094,PASS,2560x1440
+explicit_after_start,#17  1360×768  yuvs  60.000 fps,1920×1080  420v  20.000 fps,false,1920×1080 yuvs,false,66,3.2505,19.997,-66.672,FAIL,1920x1080
+explicit_after_start,#18  1360×768  420v  60.000 fps,1920×1080  420v  20.000 fps,false,1920×1080 420v,false,66,3.2450,20.031,-66.615,FAIL,1920x1080
+explicit_after_start,#19  1920×1080  yuvs  60.000 fps,1920×1080  420v  20.000 fps,false,1920×1080 yuvs,true,66,3.2547,19.971,-66.715,FAIL,1920x1080
+explicit_after_start,#20  1920×1080  420v  60.000 fps,1920×1080  420v  20.000 fps,false,1920×1080 420v,true,66,3.2484,20.010,-66.650,FAIL,1920x1080
+explicit_after_start,#21  2560×1440  yuvs  30.000 fps,1920×1080  420v  20.000 fps,false,1920×1080 yuvs,false,66,3.2553,19.967,-33.442,FAIL,1920x1080
+explicit_after_start,#22  2560×1440  420v  30.000 fps,1920×1080  420v  20.000 fps,false,1920×1080 420v,false,66,3.2491,20.006,-33.314,FAIL,1920x1080
+default,#17  1360×768  yuvs  60.000 fps,1360×768  yuvs  60.000 fps,true,1360×768 2vuy,true,197,3.2650,60.030,0.049,PASS,1360x768
+default,#18  1360×768  420v  60.000 fps,1360×768  420v  60.000 fps,true,1360×768 2vuy,true,196,3.2577,59.857,-0.238,PASS,1360x768
+default,#19  1920×1080  yuvs  60.000 fps,1920×1080  yuvs  60.000 fps,true,1920×1080 2vuy,true,187,3.2615,57.028,-4.953,PASS,1920x1080
+default,#20  1920×1080  420v  60.000 fps,1920×1080  420v  60.000 fps,true,1920×1080 2vuy,true,197,3.2701,59.937,-0.105,PASS,1920x1080
+default,#21  2560×1440  yuvs  30.000 fps,2560×1440  yuvs  30.000 fps,true,2560×1440 2vuy,true,99,3.2671,29.996,-0.013,PASS,2560x1440
+default,#22  2560×1440  420v  30.000 fps,2560×1440  420v  30.000 fps,true,2560×1440 2vuy,true,98,3.2340,29.994,-0.020,PASS,2560x1440

@@ -154,6 +154,7 @@ final class Monitor: NSObject, ObservableObject {
                     p.session.startRunning()
                     guard p.session.isRunning else { throw Problem("開始失敗 • 使用中または接続を確認") }
                     let initial = p.applyAfterStart(v,m)
+                    queue.asyncAfter(deadline:.now()+3) { [weak p = p] in p?.fallbackIfNeeded(v,m) }
                     DispatchQueue.main.async {
                         guard token == self.generation else { return }
                         self.live = true
