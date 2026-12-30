@@ -17,6 +17,7 @@
 #include <d2d1.h>
 #include <wincodec.h>
 #include <wrl/client.h>
+#include <array>
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -84,14 +85,40 @@ Mode mode(IMFMediaType *t) {
   MFGetAttributeRatio(t, MF_MT_FRAME_RATE, &m.n, &m.d);
   return m;
 }
+enum RangeMode { Automatic, FullRange, LimitedRange };
+atomic<int> rangeMode{Automatic};
+struct Levels {
+  bool full;
+  const wchar_t *source;
+  S label() const { return S(full ? L"フル" : L"リミテッド") + L"（" + source + L"）"; }
+};
+Levels resolveLevels(UINT tag, bool rgb, int choice) {
+  if (choice != Automatic)
+    return {choice == FullRange, L"手動"};
+  if (tag == MFNominalRange_0_255 || tag == MFNominalRange_16_235)
+    return {tag == MFNominalRange_0_255, L"形式情報"};
+  return {rgb, L"推定"};
+}
+BYTE expandLevel(int v) { return BYTE(clamp(((v - 16) * 255 + 109) / 219, 0, 255)); }
 struct Frame {
+  Levels levels{true, L"合成"};
   UINT w, h;
   vector<DWORD> pixels;
   Frame(UINT x, UINT y) : w(x), h(y), pixels(size_t(x) * y) {}
 };
 using Image = shared_ptr<Frame>;
-Image bars() {
+Image bars(bool ramp = false) {
   auto f = make_shared<Frame>(1920, 1080);
+  f->levels = resolveLevels(MFNominalRange_0_255, true, rangeMode.load());
+  if (ramp) {
+    constexpr int patches[] = {0, 8, 15, 16, 17, 24, 32, 64, 128, 192, 224, 234, 235, 236, 247, 255};
+    for (UINT y = 0; y < 1080; y++)
+      for (UINT x = 0; x < 1920; x++) {
+        int code = y < 720 ? patches[x / 120] : int(x * 256 / 1920);
+        f->pixels[y * 1920 + x] = (f->levels.full ? code : expandLevel(code)) * 0x010101;
+      }
+    return f;
+  }
   DWORD c[] = {0xffffff, 0xffff00, 0xffff, 0xff00, 0xff00ff, 0xff0000, 0xff, 0};
   for (UINT i = 0; i < f->pixels.size(); ++i)
     f->pixels[i] = c[i % 1920 / 240];
@@ -133,7 +160,8 @@ void png(const Image &f, const wchar_t *path) {
 struct Signal {
   Mode m;
   int stride;
-  bool full, hd;
+  UINT nominal;
+  bool hd;
   Signal(IMFMediaType *t) : m(mode(t)) {
     if (!m.direct() || !m.w || !m.h || m.w > 16384 || m.h > 16384)
       throw MF_E_INVALIDMEDIATYPE;
@@ -141,7 +169,7 @@ struct Signal {
     if (FAILED(MFGetStrideForBitmapInfoHeader(m.sub.Data1, m.w, &pitch)))
       pitch = 0;
     stride = int(MFGetAttributeUINT32(t, MF_MT_DEFAULT_STRIDE, pitch));
-    full = MFGetAttributeUINT32(t, MF_MT_VIDEO_NOMINAL_RANGE, 0) == MFNominalRange_0_255;
+    nominal = MFGetAttributeUINT32(t, MF_MT_VIDEO_NOMINAL_RANGE, 0);
     hd = MFGetAttributeUINT32(t, MF_MT_YUV_MATRIX,
                               m.h >= 720 ? MFVideoTransferMatrix_BT709 : MFVideoTransferMatrix_BT601) ==
          MFVideoTransferMatrix_BT709;
@@ -159,6 +187,14 @@ struct Signal {
     if (!rgb && ((m.w & 1) || (nv && (m.h & 1))))
       throw E_INVALIDARG;
     auto out = make_shared<Frame>(m.w, m.h);
+    out->levels = resolveLevels(nominal, rgb, rangeMode.load());
+    const bool full = out->levels.full;
+    static const auto lut = [] {
+      array<BYTE, 256> values{};
+      for (int i = 0; i < 256; i++)
+        values[i] = expandLevel(i);
+      return values;
+    }();
     if (two)
       check(two->Lock2D(&data, &pitch));
     else {
@@ -176,7 +212,11 @@ struct Signal {
         auto src = data + int64_t(y) * pitch;
         auto dst = &out->pixels[y * m.w];
         if (rgb) {
-          memcpy(dst, src, m.w * 4);
+          if (full)
+            memcpy(dst, src, m.w * 4);
+          else
+            for (UINT x = 0; x < m.w; x++, src += 4)
+              dst[x] = lut[src[0]] | (lut[src[1]] << 8) | (lut[src[2]] << 16);
           continue;
         }
         auto uv = nv ? data + (m.h + y / 2) * pitch : src;
@@ -637,14 +677,16 @@ enum {
   VLabel,
   ALabel,
   Ratio,
-  Panel
+  Panel,
+  RangeLabel,
+  RangeChoice
 };
 HFONT font;
 HBRUSH dark;
 S ini;
 bool test = false, running = false, hidden = false, full = false, closing = false, explicitAudio = false;
 RECT original;
-int panelHeight = 212;
+int panelHeight = 228;
 P<ID2D1Factory> factory;
 P<ID2D1HwndRenderTarget> target;
 P<ID2D1Bitmap> bitmap;
@@ -670,7 +712,7 @@ void enable() {
   for (int i : {Video, Load, Format, Refresh, Audio})
     EnableWindow(controls[i], !running);
   EnableWindow(controls[Load], !running && sel(Video) > 0);
-  EnableWindow(controls[Format], !running && sel(Video) > 0 && !modes.empty());
+  EnableWindow(controls[Format], !running && (sel(Video) == 0 || !modes.empty()));
   EnableWindow(controls[Audio], !running && sel(Video) > 0);
   EnableWindow(controls[Start], running || sel(Format) >= 0);
   SetWindowText(controls[Start], running ? L"停止" : L"開始");
@@ -682,7 +724,8 @@ void input() {
   int v = sel(Video);
   explicitAudio = false;
   if (v == 0) {
-    add(Format, L"1920×1080  RGB32  静止画");
+    add(Format, L"1920×1080  RGB32  カラーバー");
+    add(Format, L"1920×1080  RGB32  黒・白の階調");
     choose(Format, 0);
   } else if (v > 0) {
     S saved = get(L"audio");
@@ -780,7 +823,7 @@ void toggle() {
     if (!set(L"video", videos[v].id))
       warning = L"設定保存失敗";
     if (!v) {
-      latest = bars();
+      latest = bars(i == 1);
       actual = L"合成テスト（機器なし）";
       received = L"1920×1080  RGB32  静止画";
     } else {
@@ -832,7 +875,8 @@ void layout() {
   auto pos = [&](int i, int x, int row, int width) {
     ShowWindow(controls[i], hidden ? SW_HIDE : SW_SHOW);
     MoveWindow(controls[i], x, y + row * 36 + 8, width,
-               (i == Video || i == Format || i == Audio || i == Aspect) ? 360 : 28, TRUE);
+               (i == Video || i == Format || i == Audio || i == Aspect || i == RangeChoice) ? 360 : 28,
+               TRUE);
   };
   int w = r.right;
   pos(VLabel, 12, 0, 44);
@@ -850,6 +894,8 @@ void layout() {
   pos(Panel, w - 94, 1, 82);
   pos(Ratio, w - 235, 2, 68);
   pos(Aspect, w - 162, 2, 150);
+  pos(RangeLabel, w - 290, 3, 92);
+  pos(RangeChoice, w - 198, 3, 186);
   InvalidateRect(win, nullptr, FALSE);
 }
 void fullscreen() {
@@ -944,7 +990,7 @@ void createUI() {
   };
   view = CreateWindow(L"UVCPicture", L"", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, win, nullptr, nullptr,
                       nullptr);
-  for (int i : {Video, Format, Audio, Aspect})
+  for (int i : {Video, Format, Audio, Aspect, RangeChoice})
     addControl(i, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL);
   for (int i : {Video, Audio, Format})
     SendMessage(controls[i], CB_SETDROPPEDWIDTH, 550, 0);
@@ -959,6 +1005,12 @@ void createUI() {
   addControl(Save, L"BUTTON", L"PNG保存", 0);
   addControl(Full, L"BUTTON", L"全画面", 0);
   addControl(Panel, L"BUTTON", L"隠す", 0);
+  addControl(RangeLabel, L"STATIC", L"入力レンジ", SS_CENTERIMAGE);
+  add(RangeChoice, L"自動");
+  add(RangeChoice, L"フル (0–255)");
+  add(RangeChoice, L"リミテッド (16–235)");
+  rangeMode = clamp(_wtoi(get(L"inputRange").c_str()), 0, 2);
+  choose(RangeChoice, rangeMode.load());
   add(Aspect, L"入力のまま");
   add(Aspect, L"16:9");
   add(Aspect, L"4:3");
@@ -989,8 +1041,11 @@ void status(HDC dc) {
   };
   line(S(L"設定    ") + label, r.right - 250);
   lock_guard lock(guardData);
-  line(L"機器    " + (actual.empty() ? L"—" : actual), r.right - 10);
-  line(L"実測    " + (received.empty() ? L"—" : received), r.right - 10);
+  line(L"機器    " + (actual.empty() ? L"—" : actual), r.right - 300);
+  y += 15;
+  line(L"実測    " + (received.empty() ? L"—" : received) +
+           (latest ? L"    " + latest->levels.label() : L""),
+       r.right - 10);
   line(L"計測    " + (measurement.empty() ? L"—" : measurement), r.right - 10);
   SetTextColor(dc, RGB(255, 206, 128));
   line(warning + L"   " + audioMsg, r.right - 10);
@@ -1074,6 +1129,15 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         explicitAudio = true;
         if (!set(L"audio", audios[sel(Audio)].id))
           warning = L"音声設定保存失敗";
+      }
+      if (id == RangeChoice && sel(RangeChoice) >= 0) {
+        rangeMode = sel(RangeChoice);
+        if (!set(L"inputRange", to_wstring(rangeMode.load())))
+          update(warning, L"レンジ設定保存失敗");
+        if (running && sel(Video) == 0) {
+          latest = bars(sel(Format) == 1);
+          InvalidateRect(view, nullptr, FALSE);
+        }
       }
       if (id == Aspect) {
         remember();
@@ -1175,6 +1239,25 @@ void selftest() {
   expect(running);
   png(snap, L"bars.png");
   toggle();
+  auto switchRange = [](int choice) {
+    choose(RangeChoice, choice);
+    SendMessage(win, WM_COMMAND, MAKEWPARAM(RangeChoice, CBN_SELCHANGE), 0);
+    expect(get(L"inputRange") == to_wstring(choice));
+  };
+  choose(Format, 1);
+  expect(sel(Format) == 1);
+  toggle();
+  switchRange(FullRange);
+  auto originalRamp = latest;
+  expect(originalRamp->pixels[360] == 0x101010 && originalRamp->pixels[1440] == 0xebebeb);
+  switchRange(LimitedRange);
+  expect(latest->pixels[360] == 0 && latest->pixels[1440] == 0xffffff &&
+         latest->pixels[480] == 0x010101);
+  png(originalRamp, L"full.png");
+  png(latest, L"limited.png");
+  switchRange(Automatic);
+  expect(latest->pixels == originalRamp->pixels);
+  toggle();
   for (auto sub : {MFVideoFormat_NV12, MFVideoFormat_YUY2, MFVideoFormat_UYVY, MFVideoFormat_RGB32}) {
     P<IMFMediaType> t;
     check(MFCreateMediaType(&t));
@@ -1204,9 +1287,26 @@ void selftest() {
     b->SetCurrentLength(24);
     s->AddBuffer(b.Get());
     auto f = Signal(t.Get()).unpack(s.Get());
+    expect(f->levels.full == rgb);
     expect((f->pixels[0] & 0xffffff) == 0xffffff);
     if (sub != MFVideoFormat_NV12)
       expect(!(f->pixels[2] & 0xffffff));
+    if (rgb) {
+      check(b->Lock(&p, nullptr, nullptr));
+      memset(p + 12, 235, 8);
+      b->Unlock();
+    }
+    for (auto tag : {MFNominalRange_0_255, MFNominalRange_16_235}) {
+      t->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, tag);
+      Signal sig(t.Get());
+      for (int choice : {Automatic, FullRange, LimitedRange}) {
+        rangeMode = choice;
+        auto shot = sig.unpack(s.Get());
+        bool fullCode = choice == Automatic ? tag == MFNominalRange_0_255 : choice == FullRange;
+        expect((shot->pixels[0] & 0xffffff) == (fullCode ? 0xebebeb : 0xffffff));
+      }
+      rangeMode = Automatic;
+    }
   }
 }
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {

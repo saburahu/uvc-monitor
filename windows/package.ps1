@@ -1,7 +1,7 @@
 param([string]$Destination = "$PSScriptRoot/dist")
 $ErrorActionPreference = 'Stop'
 $Destination = (New-Item -ItemType Directory -Force $Destination).FullName
-$name = 'UVC-Monitor-Windows-x64.zip'
+$name = 'UVC-Monitor-Windows-x64-RangePreview.zip'
 $path = Join-Path $Destination $name
 $paths = "$PSScriptRoot/dist/x86_64/UVCMonitor.exe","$PSScriptRoot/../LICENSE","$PSScriptRoot/README.md"
 foreach ($source in $paths) { if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing $source" } }
@@ -20,5 +20,5 @@ try {
     }
 } finally { $zip.Dispose() }
 $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  $name" | Set-Content (Join-Path $Destination 'SHA256SUMS-Windows-x64') -Encoding ascii
+"$hash  $name" | Set-Content (Join-Path $Destination 'SHA256SUMS-Windows-x64-RangePreview') -Encoding ascii
 Write-Output $path
