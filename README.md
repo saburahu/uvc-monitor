@@ -1,12 +1,14 @@
 # UVC Monitor
 
-[English](README.en.md) · Apple Silicon · Intel x86_64 · [MIT](LICENSE)
+[English](README.en.md) · Apple Silicon · Intel x86_64 · Windows x64 · [MIT](LICENSE)
 
-## Windows x64（試験版）
+## Windows x64 · v0.1.6
 
 [操作・ビルド手順](windows/README.md) · [Windows 試験記録](windows/TESTS.md)
 
-Windows 10/11 x64 向けの未公開ビルドです。ZIP を展開し UVCMonitor.exe を起動します。合成テストは「開始」、実機は映像を選び「形式取得」後に形式と音声を確認して「開始」を押します。Ctrl+Enter で開始・停止、Ctrl+I でパネル切替、Ctrl+S で原寸 PNG、F11 で全画面です。
+[UVC-Monitor-Windows-x64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-Windows-x64.zip) · [SHA256SUMS-Windows-x64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS-Windows-x64)
+
+Windows 10/11 x64 向け。Media Foundation が必要です。未署名です。ZIP を展開し UVCMonitor.exe を起動します。合成テストは「開始」、実機は映像を選び「形式取得」後に形式と音声を確認して「開始」を押します。Ctrl+Enter で開始・停止、Ctrl+I でパネル切替、Ctrl+S で原寸 PNG、F11 で全画面です。
 
 ## macOS 版
 

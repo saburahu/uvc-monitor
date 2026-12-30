@@ -1,6 +1,6 @@
 # UVC Monitor for Windows x64
 
-Windows 10/11 x64 のデスクトップ向け試験版。Media Foundation が必要です。Windows N などで標準メディア機能がない環境は未検証です。署名はありません。GitHub の macOS v0.1.6 とは別の未公開ビルドです。
+Windows 10/11 x64 のデスクトップ向け v0.1.6。Media Foundation が必要です。Windows N などで標準メディア機能がない環境は未検証です。署名はありません。Windows 版のソースは GitHub Release の Windows 用ソースリンクを参照してください。
 
 ## 起動と操作
 

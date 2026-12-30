@@ -1,12 +1,14 @@
 # UVC Monitor
 
-[日本語](README.md) · Apple Silicon · Intel x86_64 · [MIT](LICENSE)
+[日本語](README.md) · Apple Silicon · Intel x86_64 · Windows x64 · [MIT](LICENSE)
 
-## Windows x64 preview
+## Windows x64 · v0.1.6
 
 [Controls and build instructions](windows/README.md) · [Windows test results](windows/TESTS.md)
 
-The Windows 10/11 x64 preview has not been published. Extract the ZIP and run UVCMonitor.exe. Start (開始) the synthetic test, or select a video device and press 形式取得 to query its modes. Confirm the format and audio before starting. Use Ctrl+Enter to start or stop, Ctrl+I to toggle controls, Ctrl+S for a native-size PNG and F11 for full screen.
+[UVC-Monitor-Windows-x64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/UVC-Monitor-Windows-x64.zip) · [SHA256SUMS-Windows-x64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.6/SHA256SUMS-Windows-x64)
+
+For Windows 10/11 x64. Requires Media Foundation. Unsigned. Extract the ZIP and run UVCMonitor.exe. Start (開始) the synthetic test, or select a video device and press 形式取得 to query its modes. Confirm the format and audio before starting. Use Ctrl+Enter to start or stop, Ctrl+I to toggle controls, Ctrl+S for a native-size PNG and F11 for full screen.
 
 ## macOS
 
