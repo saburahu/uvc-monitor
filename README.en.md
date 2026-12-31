@@ -2,9 +2,9 @@
 
 [日本語](README.md) · Apple Silicon · Intel x86_64 · Windows x64 · [MIT](LICENSE)
 
-## v0.1.7 development build · Input range
+## v0.1.7 · Input range
 
-[Published v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6) · [Test results](Tests/Results/Range-0.1.7/README.md) · [Release draft](RELEASE.md)
+[Mac v0.1.7](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.7) · [Test results](Tests/Results/Range-0.1.7/README.md) · [Release notes](RELEASE.md)
 
 Select 合成テスト → 形式 → 黒・白の階調 → 開始 for the grayscale chart. Color bars remain available. Switch 入力レンジ during playback. The selection persists across devices and launches. PNG export fixes both frame and range when invoked.
 
@@ -14,7 +14,14 @@ Select 合成テスト → 形式 → 黒・白の階調 → 開始 for the gray
 
 The top row contains 0, 8, 15, 16, 17, 24, 32, 64, 128, 192, 224, 234, 235, 236, 247, 255. The lower ramp spans 0–255. Limited maps 16 to 0, 128 to 130 and 235 to 255.
 
+| Mac | ZIP | SHA-256 |
+|---|---|---|
+| Apple Silicon · macOS 14+ | [UVC-Monitor-Mac-arm64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-arm64.zip) | [SHA256SUMS](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS) |
+| Intel · macOS 12+ | [UVC-Monitor-Mac-x86_64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-x86_64.zip) | [SHA256SUMS-x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS-x86_64) |
+
 ## Windows x64
+
+The tag includes Windows source. Windows binaries will follow separately. [Windows v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6)
 
 [Controls and build instructions](windows/README.md) · [Windows test results](windows/TESTS.md)
 

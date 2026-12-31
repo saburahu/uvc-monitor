@@ -2,9 +2,9 @@
 
 [English](README.en.md) · Apple Silicon · Intel x86_64 · Windows x64 · [MIT](LICENSE)
 
-## v0.1.7 開発版 · 入力レンジ
+## v0.1.7 · 入力レンジ
 
-[公開版 v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6) · [試験結果](Tests/Results/Range-0.1.7/README.md) · [次期リリース草案](RELEASE.md)
+[Mac v0.1.7](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.7) · [試験結果](Tests/Results/Range-0.1.7/README.md) · [リリースノート](RELEASE.md)
 
 「合成テスト」→「形式」→「黒・白の階調」→「開始」で、機器なしで比較できます。従来のカラーバーも選べます。表示中に操作パネルの「入力レンジ」を切り替えるとプレビューと次のPNGに反映されます。設定は全入力で共通で、次回も復元されます。
 
@@ -18,7 +18,14 @@
 
 上段は左から 0, 8, 15, 16, 17, 24, 32, 64, 128, 192, 224, 234, 235, 236, 247, 255。下段は0～255です。リミテッドでは16以下と235以上がそれぞれ同じ黒と白になり、128は130になります。
 
+| Mac | ZIP | SHA-256 |
+|---|---|---|
+| Apple Silicon · macOS 14+ | [UVC-Monitor-Mac-arm64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-arm64.zip) | [SHA256SUMS](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS) |
+| Intel · macOS 12+ | [UVC-Monitor-Mac-x86_64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-x86_64.zip) | [SHA256SUMS-x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS-x86_64) |
+
 ## Windows x64
+
+v0.1.7のソースを収録。Windows配布版は別途準備中。[Windows v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6)
 
 [操作・ビルド手順](windows/README.md) · [Windows 試験記録](windows/TESTS.md)
 
@@ -47,7 +54,7 @@ open "dist/v0.1.7/UVC Monitor.app"
 
 Intel向けはIntel用Swift互換ライブラリを含むXcodeを推奨します。Apple Siliconからも `./build.sh x86_64` で作成し、`./Tests/run.sh x86_64 --verify-only` で起動せず検証できます。
 
-**配布版を使う場合**は[リリース草案](RELEASE.md)にある対象MacのZIPとチェックサムを同じフォルダに置き、Apple Siliconなら `shasum -a 256 -c SHA256SUMS`、Intelなら `shasum -a 256 -c SHA256SUMS-x86_64` を実行します。OKを確認後にZIPを展開し、アプリを「アプリケーション」に移動します。アドホック署名で未公証のため、ダウンロード版の起動がブロックされる場合はソースからビルドしてください。
+**配布版を使う場合**は[リリースノート](RELEASE.md)にある対象MacのZIPとチェックサムを同じフォルダに置き、Apple Siliconなら `shasum -a 256 -c SHA256SUMS`、Intelなら `shasum -a 256 -c SHA256SUMS-x86_64` を実行します。OKを確認後にZIPを展開し、アプリを「アプリケーション」に移動します。アドホック署名で未公証のため、ダウンロード版の起動がブロックされる場合はソースからビルドしてください。
 
 ## 最初の使い方
 
