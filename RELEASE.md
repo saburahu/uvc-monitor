@@ -21,6 +21,8 @@ USBキャプチャー機器をつなぐだけで、映像と音声を手元のPC
 
 ZIPをすべて展開し、Macは「UVC Monitor.app」、Windowsは「UVCMonitor.exe」を起動してください。MacはMetal対応GPUが必要（アドホック署名・未公証）、WindowsはMedia Foundationが必要（未署名）です。合成テストなら機器なしでも試せます。MacのSHA-256は `shasum -a 256 -c SHA256SUMS`（Apple Silicon）または `shasum -a 256 -c SHA256SUMS-x86_64`（Intel）、Windowsは `Get-FileHash UVC-Monitor-Windows-x64.zip -Algorithm SHA256` でダウンロードしたチェックサム一覧と照合できます。
 
+**Macの初回起動：** 公式リリースから取得したZIPのSHA-256が一致し、入手元を信頼できる場合は、一度アプリを起動して警告を閉じ、システム設定 → プライバシーとセキュリティ → 「このまま開く」でこのアプリだけを許可できます。再ビルドやシステム全体の保護設定の変更は不要です。破損・マルウェア検出・照合不一致の場合は起動せず再確認してください。管理対象Macでは利用できない場合があります。[Apple公式の案内](https://support.apple.com/ja-jp/102445)。
+
 ## English
 
 **Turn your Mac or Windows PC into a monitor for game consoles and other HDMI sources.** Connect a USB capture device for full-screen video, live audio and native-resolution PNG screenshots. Free, no ads, no account required.
@@ -28,6 +30,8 @@ ZIPをすべて展開し、Macは「UVC Monitor.app」、Windowsは「UVCMonitor
 Version 0.1.7 adds live automatic/full/limited input-range switching, a grayscale test chart and corrected native-resolution PNG export. These controls do not recover detail clipped by the source or decoder. The Windows executable, window and taskbar now use the shared app icon; features and version remain unchanged.
 
 Extract the complete ZIP for your OS and open UVC Monitor.app (Mac) or UVCMonitor.exe (Windows). A Metal-capable GPU is required on Mac; builds are ad hoc signed and unnotarized. Windows requires Media Foundation and is unsigned. You can try the synthetic test without capture hardware. The interface is in Japanese. This release is for monitoring and still screenshots, not video recording or streaming.
+
+**First launch on Mac:** If you trust the official download and its SHA-256 matches, try opening the app, dismiss the warning, then use System Settings → Privacy & Security → Open Anyway and confirm only for this app. No rebuilding or system-wide protection changes are needed. Do not proceed on damage/malware warnings or checksum mismatches; managed Macs may restrict this option. [Apple's guide](https://support.apple.com/en-us/102445).
 
 ## 検証範囲 / Verification and build provenance
 

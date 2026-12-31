@@ -68,7 +68,17 @@ open "dist/v0.1.7/UVC Monitor.app"
 
 For Intel builds use Xcode with Intel Swift compatibility libraries. To cross-compile on Apple Silicon, run `./build.sh x86_64` then `./Tests/run.sh x86_64 --verify-only`.
 
-**For a packaged release**, put the ZIP and checksum for your Mac from the [release list](RELEASE.md) in one folder. Run `shasum -a 256 -c SHA256SUMS` for Apple Silicon or `shasum -a 256 -c SHA256SUMS-x86_64` for Intel. After an OK result, extract the archive and move the app to Applications. Builds are ad hoc signed and unnotarized. If macOS blocks a downloaded copy, build from source.
+**For a packaged release**, put the ZIP and checksum for your Mac from the [release list](RELEASE.md) in one folder. Run `shasum -a 256 -c SHA256SUMS` for Apple Silicon or `shasum -a 256 -c SHA256SUMS-x86_64` for Intel. After an OK result, extract the archive and move the app to Applications. The builds are ad hoc signed and not notarized by Apple. You do not normally need to rebuild the app from source.
+
+### Opening the app for the first time on Mac
+
+Only proceed if you downloaded the archive from the official GitHub release, its SHA-256 matches, and you trust the source.
+
+1. Try launching the app, then dismiss the unidentified-developer or notarization warning.
+2. In System Settings, go to Privacy & Security and select **Open Anyway** in the Security section.
+3. Review the second prompt and approve this app only if you trust it.
+
+macOS remembers the exception for this app. There is no need to turn off system-wide protection. Stop if the file is damaged, malware is detected, or the checksum does not match. Managed Macs may not permit this option. See [Apple's instructions](https://support.apple.com/en-us/102445).
 
 ## First run
 
