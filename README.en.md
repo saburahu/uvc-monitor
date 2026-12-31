@@ -29,7 +29,7 @@ The top row contains 0, 8, 15, 16, 17, 24, 32, 64, 128, 192, 224, 234, 235, 236,
 
 ## Windows x64
 
-The tag includes Windows source. Windows binaries will follow separately. [Windows v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6)
+Windows v0.2.0 recording preview. Start monitoring, then use Ctrl+R to start or stop MP4 recording. The default folder is Videos. [Stable v0.1.7](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.7)
 
 [Controls and build instructions](windows/README.md) · [Windows test results](windows/TESTS.md)
 

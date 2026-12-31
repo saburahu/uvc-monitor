@@ -33,7 +33,7 @@
 
 ## Windows x64
 
-v0.1.7のソースを収録。Windows配布版は別途準備中。[Windows v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6)
+v0.2.0 録画確認版。モニター開始後、Ctrl+R で MP4 録画を開始・停止できます。既定の保存先は「ビデオ」です。[正式版 v0.1.7](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.7)
 
 [操作・ビルド手順](windows/README.md) · [Windows 試験記録](windows/TESTS.md)
 

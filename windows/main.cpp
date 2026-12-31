@@ -4,6 +4,7 @@
 #include <commdlg.h>
 #include <commctrl.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
@@ -244,6 +245,7 @@ struct Signal {
     return out;
   }
 };
+#include "movie.h"
 struct Device {
   S name, id;
   GUID box{};
@@ -527,6 +529,11 @@ void session(S id, int index, Mode selected, bool compat) {
       continue;
     }
     last = now();
+    movie::rateN = sig->m.n && sig->m.d ? sig->m.n : selected.n;
+    movie::rateD = sig->m.n && sig->m.d ? sig->m.d : selected.d;
+    LONGLONG pts = -1;
+    sample->GetSampleTime(&pts);
+    movie::rec.video(image, stamp, pts);
     meter.add(stamp, selected.fps(),
               deviceDiff || sig->m.w != selected.w || sig->m.h != selected.h ||
                   (selected.direct() && sig->m.sub != selected.sub));
@@ -576,7 +583,16 @@ void sound(S id) {
     check(capture->GetMixFormat(&raw));
     unique_ptr<WAVEFORMATEX, decltype(&CoTaskMemFree)> fmt(raw, CoTaskMemFree);
     DWORD flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-    check(capture->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 300000, 0, raw, nullptr));
+    WAVEFORMATEX recordFormat{WAVE_FORMAT_PCM, 2, 48000, 192000, 4, 16, 0};
+    bool converted = SUCCEEDED(
+        capture->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 300000, 0, &recordFormat, nullptr));
+    if (converted)
+      raw = &recordFormat;
+    else {
+      capture.Reset();
+      check(in->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void **)capture.GetAddressOf()));
+      check(capture->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 300000, 0, raw, nullptr));
+    }
     check(render->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 500000, 0, raw, nullptr));
     P<IAudioCaptureClient> c;
     P<IAudioRenderClient> r;
@@ -588,6 +604,7 @@ void sound(S id) {
     check(render->GetBufferSize(&size));
     check(vol->GetChannelCount(&channels));
     check(capture->Start());
+    movie::audioReady = converted;
     bool started = false;
     int previous = -1;
     while (!quitCapture) {
@@ -605,7 +622,12 @@ void sound(S id) {
         Sleep(2);
         continue;
       }
-      check(c->GetBuffer(&data, &n, &f, nullptr, nullptr));
+      UINT64 stamp = 0;
+      check(c->GetBuffer(&data, &n, &f, nullptr, &stamp));
+      if (converted)
+        movie::rec.sound(f & AUDCLNT_BUFFERFLAGS_SILENT ? nullptr : data, n,
+                         (f & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR) || !stamp ? now() - double(n) / 48000
+                                                                             : stamp / 1e7);
       check(render->GetCurrentPadding(&pad));
       if (pad + n <= size && pad < raw->nSamplesPerSec / 40) {
         check(r->GetBuffer(n, &dest));
@@ -621,8 +643,11 @@ void sound(S id) {
       check(c->ReleaseBuffer(n));
     }
   } catch (HRESULT hr) {
+    if (movie::rec.active)
+      movie::rec.finish(L"録音入力停止");
     update(audioMsg, L"音声停止・入力と権限を確認" + error(hr));
   }
+  movie::audioReady = false;
   CoUninitialize();
 }
 thread worker;
@@ -636,6 +661,8 @@ void run(S id, int index, Mode selected, S audio) {
       try {
         session(id, index, selected, false);
       } catch (HRESULT hr) {
+        if (movie::rec.active)
+          movie::rec.finish(L"映像入力中断");
         if (hr == E_ACCESSDENIED || quitCapture)
           throw;
         update(warning, L"互換出力へ再試行" + error(hr));
@@ -645,6 +672,8 @@ void run(S id, int index, Mode selected, S audio) {
       try {
         session(id, index, selected, true);
       } catch (HRESULT hr) {
+        if (movie::rec.active)
+          movie::rec.finish(L"映像入力中断");
         if (hr != HRESULT_FROM_WIN32(ERROR_TIMEOUT) || quitCapture)
           throw;
         update(warning, L"互換出力で設定を再適用");
@@ -655,6 +684,8 @@ void run(S id, int index, Mode selected, S audio) {
     if (!quitCapture)
       update(warning, L"映像停止・接続、競合、権限を確認して再検出" + error(hr));
   }
+  if (movie::rec.active && !movie::rec.stop)
+    movie::rec.finish(L"映像入力停止");
   quitCapture = true;
   if (play.joinable())
     play.join();
@@ -679,14 +710,24 @@ enum {
   Ratio,
   Panel,
   RangeLabel,
-  RangeChoice
+  RangeChoice,
+  Record,
+  Codec,
+  Quality,
+  Duration,
+  Custom,
+  Plus15,
+  Plus30,
+  Unlimited,
+  PickFolder,
+  DefaultFolder
 };
 HFONT font;
 HBRUSH dark;
 S ini;
 bool test = false, running = false, hidden = false, full = false, closing = false, explicitAudio = false;
 RECT original;
-int panelHeight = 228;
+int panelHeight = 340;
 P<ID2D1Factory> factory;
 P<ID2D1HwndRenderTarget> target;
 P<ID2D1Bitmap> bitmap;
@@ -702,6 +743,8 @@ bool set(const wchar_t *key, S value) {
 int sel(int i) { return int(SendMessage(controls[i], CB_GETCURSEL, 0, 0)); }
 void choose(int i, int n) { SendMessage(controls[i], CB_SETCURSEL, n, 0); }
 void add(int i, S s) { SendMessage(controls[i], CB_ADDSTRING, 0, (LPARAM)s.c_str()); }
+void layout();
+#include "movie-ui.h"
 void remember() {
   bool ok = set(L"aspect", to_wstring(sel(Aspect))) && set(L"volume", to_wstring(volume.load())) &&
             set(L"mute", muted ? L"1" : L"0");
@@ -799,6 +842,8 @@ void loadModes() {
 }
 void toggle() {
   if (running) {
+    if (movie::rec.active)
+      movie::rec.finish();
     quitCapture = true;
     if (!finished) {
       update(warning, L"停止中");
@@ -873,9 +918,19 @@ void layout() {
   int y = r.bottom - panelHeight;
   MoveWindow(view, 0, 0, r.right, hidden ? r.bottom : max(0, y), TRUE);
   auto pos = [&](int i, int x, int row, int width) {
-    ShowWindow(controls[i], hidden ? SW_HIDE : SW_SHOW);
+    bool visible = !hidden;
+    if (i == Custom)
+      visible = visible && sel(Duration) == 6 && !movie::rec.active;
+    if (i == Plus15 || i == Plus30 || i == Unlimited)
+      visible = visible && movie::rec.active;
+    if (i == Duration)
+      visible = visible && !movie::rec.active;
+    ShowWindow(controls[i], visible ? SW_SHOW : SW_HIDE);
     MoveWindow(controls[i], x, y + row * 36 + 8, width,
-               (i == Video || i == Format || i == Audio || i == Aspect || i == RangeChoice) ? 360 : 28,
+               (i == Video || i == Format || i == Audio || i == Aspect || i == RangeChoice ||
+                i == Codec || i == Quality || i == Duration)
+                   ? 360
+                   : 28,
                TRUE);
   };
   int w = r.right;
@@ -896,6 +951,16 @@ void layout() {
   pos(Aspect, w - 162, 2, 150);
   pos(RangeLabel, w - 290, 3, 92);
   pos(RangeChoice, w - 198, 3, 186);
+  pos(Record, 12, 6, 108);
+  pos(Codec, 130, 6, 103);
+  pos(Quality, 242, 6, 96);
+  pos(Duration, 347, 6, 124);
+  pos(Custom, 480, 6, 74);
+  pos(Plus15, 347, 6, 78);
+  pos(Plus30, 434, 6, 78);
+  pos(Unlimited, 521, 6, 100);
+  pos(PickFolder, w - 244, 6, 100);
+  pos(DefaultFolder, w - 135, 6, 123);
   InvalidateRect(win, nullptr, FALSE);
 }
 void fullscreen() {
@@ -990,7 +1055,7 @@ void createUI() {
   };
   view = CreateWindow(L"UVCPicture", L"", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, win, nullptr, nullptr,
                       nullptr);
-  for (int i : {Video, Format, Audio, Aspect, RangeChoice})
+  for (int i : {Video, Format, Audio, Aspect, RangeChoice, Codec, Quality, Duration})
     addControl(i, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL);
   for (int i : {Video, Audio, Format})
     SendMessage(controls[i], CB_SETDROPPEDWIDTH, 550, 0);
@@ -1003,6 +1068,13 @@ void createUI() {
   addControl(Volume, TRACKBAR_CLASS, L"", TBS_NOTICKS);
   addControl(Start, L"BUTTON", L"開始", 0);
   addControl(Save, L"BUTTON", L"PNG保存", 0);
+  addControl(Record, L"BUTTON", L"録画開始", 0);
+  addControl(Custom, L"EDIT", L"", ES_NUMBER | ES_CENTER | WS_BORDER);
+  addControl(Plus15, L"BUTTON", L"+15分", 0);
+  addControl(Plus30, L"BUTTON", L"+30分", 0);
+  addControl(Unlimited, L"BUTTON", L"制限解除", 0);
+  addControl(PickFolder, L"BUTTON", L"保存先を選択", 0);
+  addControl(DefaultFolder, L"BUTTON", L"ビデオに戻す", 0);
   addControl(Full, L"BUTTON", L"全画面", 0);
   addControl(Panel, L"BUTTON", L"隠す", 0);
   addControl(RangeLabel, L"STATIC", L"入力レンジ", SS_CENTERIMAGE);
@@ -1020,6 +1092,7 @@ void createUI() {
   muted = get(L"mute") == L"1";
   SendMessage(controls[Mute], BM_SETCHECK, muted, 0);
   refresh();
+  film::configure();
   layout();
   SetTimer(win, 1, 16, nullptr);
 }
@@ -1049,6 +1122,7 @@ void status(HDC dc) {
   line(L"計測    " + (measurement.empty() ? L"—" : measurement), r.right - 10);
   SetTextColor(dc, RGB(255, 206, 128));
   line(warning + L"   " + audioMsg, r.right - 10);
+  film::drawStatus(dc, r);
 }
 LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
   switch (msg) {
@@ -1083,6 +1157,15 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     InvalidateRect(view, nullptr, FALSE);
     return 0;
   case WM_TIMER: {
+    static double poll = 0;
+    if (now() > poll) {
+      poll = now() + .2;
+      film::tick();
+    }
+    if (closing && !worker.joinable() && !movie::rec.active) {
+      DestroyWindow(h);
+      return 0;
+    }
     if (worker.joinable() && finished) {
       worker.join();
       running = false;
@@ -1092,7 +1175,7 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         hidden = false;
         layout();
       }
-      if (closing) {
+      if (closing && !movie::rec.active) {
         DestroyWindow(h);
         return 0;
       }
@@ -1121,8 +1204,13 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     remember();
     return 0;
   case WM_COMMAND: {
+    if (closing)
+      return 0;
     int id = LOWORD(w);
+    if (id == Custom && HIWORD(w) == EN_CHANGE)
+      film::changed(id);
     if (HIWORD(w) == CBN_SELCHANGE) {
+      film::changed(id);
       if (id == Video && !running)
         input();
       if (id == Audio && !running && sel(Audio) >= 0) {
@@ -1145,8 +1233,30 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
       }
     } else if (HIWORD(w) == BN_CLICKED) {
       switch (id) {
+      case Record:
+        film::toggleRecord();
+        break;
+      case Plus15:
+        movie::rec.extend(15);
+        film::nextPoll = 0;
+        break;
+      case Plus30:
+        movie::rec.extend(30);
+        film::nextPoll = 0;
+        break;
+      case Unlimited:
+        movie::rec.extend(0);
+        film::nextPoll = 0;
+        break;
+      case PickFolder:
+        film::folderChoice(false);
+        break;
+      case DefaultFolder:
+        film::folderChoice(true);
+        break;
       case Start:
         toggle();
+        film::nextPoll = 0;
         break;
       case Load:
         if (!running)
@@ -1176,7 +1286,13 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     return 0;
   }
   case WM_CLOSE:
-    if (worker.joinable()) {
+    if (movie::rec.active && hidden) {
+      hidden = false;
+      layout();
+    }
+    if (movie::rec.active)
+      movie::rec.finish();
+    if (worker.joinable() || movie::rec.active) {
       closing = true;
       quitCapture = true;
     } else
@@ -1309,8 +1425,10 @@ void selftest() {
     }
   }
 }
+#include "movie-test.h"
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
-  test = S(args) == L"--self-test";
+  bool movies = S(args) == L"--movie-test";
+  test = movies || S(args) == L"--self-test";
   SetProcessDPIAware();
   InitCommonControls();
   HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -1357,7 +1475,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
     RegisterClassEx(&c);
     auto icon = [&](int width, int height) {
       return static_cast<HICON>(LoadImage(instance, MAKEINTRESOURCE(101), IMAGE_ICON,
-                                         GetSystemMetrics(width), GetSystemMetrics(height), LR_SHARED));
+                                          GetSystemMetrics(width), GetSystemMetrics(height), LR_SHARED));
     };
     c.hIcon = icon(SM_CXICON, SM_CYICON);
     c.hIconSm = icon(SM_CXSMICON, SM_CYSMICON);
@@ -1372,8 +1490,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
     ShowWindow(win, SW_SHOW);
     UpdateWindow(win);
     if (test) {
-      selftest();
-      DestroyWindow(win);
+      if (movies)
+        movieTest();
+      else {
+        selftest();
+        DestroyWindow(win);
+      }
     }
     MSG m;
     while (GetMessage(&m, nullptr, 0, 0) > 0) {
@@ -1394,6 +1516,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
                  : m.wParam == 'I'       ? Panel
                  : m.wParam == 'S'       ? Save
                                          : 0;
+        if (ctrl && m.wParam == 'R')
+          id = Record;
         if (id) {
           if (!(m.lParam & (1 << 30)))
             SendMessage(win, WM_COMMAND, id, 0);

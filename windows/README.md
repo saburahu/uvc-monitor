@@ -1,6 +1,24 @@
 # UVC Monitor for Windows x64
 
-Windows 10/11 x64 のデスクトップ向け v0.1.7。Media Foundation が必要です。Windows N などで標準メディア機能がない環境は未検証です。署名はありません。
+Windows 10/11 x64 のデスクトップ向け v0.2.0 録画確認版。Media Foundation が必要です。Windows N などで標準メディア機能がない環境は未検証です。署名はありません。
+
+## MP4録画の試し方
+
+1. 「合成テスト」で「開始」すると、1920×1080の静止画を60fpsで録画できます。音声は入りません。実機では映像入力を選び「形式取得」後に形式・音声を確認して「開始」します。
+2. 保存先を確認します。初期値はWindowsの「ビデオ」です。「保存先を選択」で変更でき、「ビデオに戻す」で初期値に戻せます。外付けドライブを選んだときは同じドライブの再接続を待ちます。別のディスクを使う場合は明示的に選択してください。
+3. H.264またはHEVC、画質、時間を選択します。「任意 (分)」は1～10080分。入力レンジは開始前に決めてください。録画中は固定されます。
+4. 「録画開始」または Ctrl+R で録画します。録画中は経過時間・残り時間・処理落ち枚数を表示します。ハードウェアの利用を確認できた場合は「ハードウェア」と表示します。「MF」は方式未確定です。HEVCが使えない場合はH.264を選んで再試行してください。追加購入は不要です。
+5. ＋15分と＋30分は繰り返し追加できます。制限なしのときは操作時点を起点に残り時間を設定します。「制限解除」で無制限に戻せます。これらは今回の録画だけに適用されます。
+6. 「録画停止」または Ctrl+R でMP4を確定します。時間到達時はプレビューを継続します。モニター停止・入力中断・通常のアプリ終了時も録画を終了します。「確定中」は完了を待ってください。ファイル名は UVC-年月日-時分秒.mp4 で重複時は連番です。
+
+| 1080p60の目標映像レート | 高画質 | 標準（初期値） | 長時間 |
+| --- | ---: | ---: | ---: |
+| H.264 | 24 Mbps | 12 Mbps | 6 Mbps |
+| HEVC | 15 Mbps | 8 Mbps | 4 Mbps |
+
+解像度とfpsに応じてMac版と同じ表から補間します。容量・空き時間は目安で、静止画や映像内容によって実際のビットレートは変動します。保存先の切断や空き容量不足では警告して停止します。切断や強制終了で未確定のMP4が再生できなくなる場合があります。再接続後も自動録画しません。
+
+映像は表示用の黒帯・UI・縦横比補正を含めず、入力寸法と時刻に基づいて記録します。対応範囲は8ビットSDR、偶数幅・高さ、エンコーダーが受理する形式です。音声入力ありではAACステレオ48kHz、目標192kbps。アプリ内の音量や消音は再生のみに作用します。音声を残したくない場合は事前に「なし」を選びます。再生環境にHEVCデコーダーがない場合はH.264をお試しください。
 
 ## 入力レンジ
 
@@ -17,7 +35,7 @@ Windows 10/11 x64 のデスクトップ向け v0.1.7。Media Foundation が必�
 2. 実機では停止中に映像を選び「形式取得」を押します。この操作で選んだカメラに一時アクセスします。形式はWindowsが返す解像度、ピクセル形式、fpsの組み合わせから選びます。
 3. 音声を確認します。手動選択がないときは、USB映像と同じ機器コンテナーの入力が1件の場合のみ候補になります。不要なら「なし」を選びます。マイク入力の権限が必要な場合があります。音声は開始時の既定出力へ送ります。出力を変えたら停止して再開します。
 4. 「開始」で表示し「停止」で解放します。Ctrl+Enter でも切り替わります。F11で全画面、Escで復帰、Ctrl+I または映像ダブルクリックで操作パネルを切り替えます。縦横比は表示だけに反映されます。
-5. Ctrl+S または「PNG保存」で直近の処理済み入力を確保し、保存先を選びます。8ビットRGB、sRGB指定で、黒帯や操作画面は入りません。動画・音声の記録機能はありません。
+5. Ctrl+S または「PNG保存」で直近の処理済み入力を確保し、保存先を選びます。8ビットRGB、sRGB指定で、黒帯や操作画面は入りません。録画中も使用できます。
 6. 抜き差し、権限拒否、他アプリとの競合時は停止し、接続・Windowsのカメラ／マイク権限・利用中のアプリを確認後「再検出」→「形式取得」→「開始」。音声だけの失敗時は映像を継続します。設定は %LOCALAPPDATA%\UVCMonitor.ini に保存します。
 
 展開先に設定を置く場合は書き込み可能なフォルダーで UVCMonitor.exe --portable を実行します。実行ファイルと同じ場所の UVCMonitor.ini に機器識別子などが入ります。配布時は個人の設定ファイルを含めないでください。
@@ -39,9 +57,12 @@ Use PowerShell 7 and the [LLVM-MinGW 20250114 UCRT toolchain](https://github.com
 $bin = 'windows/dist/x86_64'
 $zip = ./windows/package.ps1 -Destination ./windows/dist/candidate
 ./windows/test.ps1 -Zip $zip
+./windows/test-recording.ps1 -Zip $zip
 ~~~
 
 Use an empty destination. The script writes the ZIP and SHA256SUMS-Windows-x64. It normalizes text and ZIP timestamps. Use the same toolchain and PowerShell runtime for byte comparisons. Use -Compiler with the full path to clang++.exe if needed. The optional -Arch aarch64 target is experimental. The x64 app uses Windows system libraries and statically linked C++ support. The test extracts the archive and uses synthetic data only.
+
+The recording test creates synthetic movies under windows/dist. Installed ffmpeg and ffprobe enable additional decode and sync checks. They are not runtime dependencies. No device is activated by either test.
 
 For a hardware test, obtain permission first. Replace the example name with the exact video device name. The first command opens it to enumerate modes. The second tests all reported modes without audio. Use a fresh working directory for each log. To limit the range, replace 1 and 0 with inclusive one-based indices. Append --muted only for authorized audio testing of a uniquely associated input whose name contains the video name. The probe stops on an empty run.
 
