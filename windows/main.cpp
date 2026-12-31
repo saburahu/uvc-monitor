@@ -1348,19 +1348,27 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
     dark = CreateSolidBrush(RGB(32, 32, 32));
     font = CreateFont(-16, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0,
                       L"Yu Gothic UI");
-    WNDCLASS c{};
+    WNDCLASSEX c{sizeof(WNDCLASSEX)};
     c.hInstance = instance;
     c.lpfnWndProc = display;
     c.style = CS_DBLCLKS;
     c.hCursor = LoadCursor(nullptr, IDC_ARROW);
     c.lpszClassName = L"UVCPicture";
-    RegisterClass(&c);
+    RegisterClassEx(&c);
+    auto icon = [&](int width, int height) {
+      return static_cast<HICON>(LoadImage(instance, MAKEINTRESOURCE(101), IMAGE_ICON,
+                                         GetSystemMetrics(width), GetSystemMetrics(height), LR_SHARED));
+    };
+    c.hIcon = icon(SM_CXICON, SM_CYICON);
+    c.hIconSm = icon(SM_CXSMICON, SM_CYSMICON);
     c.lpfnWndProc = proc;
     c.lpszClassName = L"UVCMonitor";
-    RegisterClass(&c);
+    RegisterClassEx(&c);
     expect(CreateWindow(c.lpszClassName, L"UVC Monitor", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                         CW_USEDEFAULT, CW_USEDEFAULT, 1120, 760, nullptr, nullptr, instance,
                         nullptr) != nullptr);
+    SendMessage(win, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(c.hIcon));
+    SendMessage(win, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(c.hIconSm));
     ShowWindow(win, SW_SHOW);
     UpdateWindow(win);
     if (test) {
