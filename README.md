@@ -1,10 +1,37 @@
 # UVC Monitor
 
-[English](README.en.md) · Apple Silicon · Intel x86_64 · Windows x64 · [MIT](LICENSE)
+[English](README.en.md) · Apple Silicon · Intel Mac · Windows x64 · [MIT](LICENSE)
+
+**ゲーム機やHDMI機器の映像を、手元のMac・Windowsの画面で。**
+
+UVC Monitorは、USBキャプチャー機器につないだHDMI映像と音声をPCで楽しむための、シンプルな無料モニターアプリです。録画ソフトの複雑な設定は不要。ゲーム機で遊ぶときや、カメラの映像を大きく確認したいとき、USBキャプチャーの動作や映像の階調を確かめたいときに使えます。
+
+- **映像と音声をリアルタイムに表示**：USB映像・音声入力を選択。全画面表示、音量調整・消音に対応。
+- **見たい瞬間を原寸PNGで保存**：ウィンドウの大きさ・黒帯・操作パネルに左右されません。
+- **映像の見え方を調整**：入力レンジの自動・フル・リミテッド切替、階調テスト、解像度や受信fpsの確認。
+- **無料・広告なし**：アカウント不要、ネットワーク通信なし。対応機器に追加ドライバーは不要です。
+
+![Mac版の合成カラーバーと操作パネル](Assets/SyntheticPreview.png)
+
+## ダウンロード（v0.1.7）
+
+| OS | ダウンロード | SHA-256 |
+|---|---|---|
+| macOS 14+ · Apple Silicon | [UVC-Monitor-Mac-arm64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-arm64.zip) | [SHA256SUMS](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS) |
+| macOS 12+ · Intel | [UVC-Monitor-Mac-x86_64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-x86_64.zip) | [SHA256SUMS-x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS-x86_64) |
+| Windows 10/11 · x64 | [UVC-Monitor-Windows-x64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Windows-x64.zip) | [SHA256SUMS-Windows-x64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS-Windows-x64) |
+
+[最新版のリリースと変更内容](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.7) · [試験結果](Tests/Results/Range-0.1.7/README.md) · [リリースノート](RELEASE.md)
+
+### すぐに使ってみる
+
+1. USBキャプチャーをPCに接続し、ゲーム機などをHDMIでつなぎます。
+2. お使いのOSのZIPを展開してアプリを起動し、映像・形式・音声を選びます。Windowsでは「形式取得」を押します。
+3. 「開始」でモニター表示。機器なしでも「合成テスト」で画面表示や階調設定、PNG保存を試せます。
+
+macOS版はMetal対応GPUが必要で未公証、Windows版はMedia Foundationが必要で未署名です。操作画面は日本語です。現在の正式版は表示と静止画保存専用で、動画録画・配信は行いません。受信できる解像度・fpsや遅延は接続機器・入力形式・USB環境によります。
 
 ## v0.1.7 · 入力レンジ
-
-[Mac v0.1.7](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.7) · [試験結果](Tests/Results/Range-0.1.7/README.md) · [リリースノート](RELEASE.md)
 
 「合成テスト」→「形式」→「黒・白の階調」→「開始」で、機器なしで比較できます。従来のカラーバーも選べます。表示中に操作パネルの「入力レンジ」を切り替えるとプレビューと次のPNGに反映されます。設定は全入力で共通で、次回も復元されます。
 
@@ -18,14 +45,7 @@
 
 上段は左から 0, 8, 15, 16, 17, 24, 32, 64, 128, 192, 224, 234, 235, 236, 247, 255。下段は0～255です。リミテッドでは16以下と235以上がそれぞれ同じ黒と白になり、128は130になります。
 
-| Mac | ZIP | SHA-256 |
-|---|---|---|
-| Apple Silicon · macOS 14+ | [UVC-Monitor-Mac-arm64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-arm64.zip) | [SHA256SUMS](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS) |
-| Intel · macOS 12+ | [UVC-Monitor-Mac-x86_64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-x86_64.zip) | [SHA256SUMS-x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS-x86_64) |
-
 ## Windows x64
-
-v0.1.7のソースを収録。Windows配布版は別途準備中。[Windows v0.1.6](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.6)
 
 [操作・ビルド手順](windows/README.md) · [Windows 試験記録](windows/TESTS.md)
 
@@ -34,8 +54,6 @@ Windows 10/11 x64 向け。Media Foundation が必要です。未署名です。
 ## macOS 版
 
 ゲーム機などのHDMI映像を、USBキャプチャー経由でMacに表示するモニターアプリです。映像と音声を個別に選べて、全画面でのプレイ中にも原寸のPNGを保存できます。操作画面は日本語です。
-
-![合成テストモードのカラーバーと操作パネル](Assets/SyntheticPreview.png)
 
 Apple SiliconはmacOS 14以降、IntelはmacOS 12以降。Metal対応GPUが必要です。
 
@@ -95,7 +113,7 @@ Intel向けはIntel用Swift互換ライブラリを含むXcodeを推奨します
 
 ## プライバシーと開発
 
-設定と機器識別子はMac内に保存し、PNGは指定した場所に保存します。ネットワーク通信、広告、課金、アカウント、録画、配信、保護映像の回避機能はありません。
+設定と機器識別子はPC内に保存し、PNGは指定した場所に保存します。ネットワーク通信、広告、課金、アカウント、録画、配信、保護映像の回避機能はありません。
 
 ビルド後に `./Tests/run.sh` を実行すると、ZIPの検証、展開、合成テスト用ウィンドウの起動、全画面切替、原寸PNG保存を試験します。GUIにログインした状態で実行してください。実機は列挙しません。
 
