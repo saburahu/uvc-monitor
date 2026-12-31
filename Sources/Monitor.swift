@@ -46,12 +46,36 @@ final class Monitor: NSObject, ObservableObject {
     @Published var notice = ""
     @Published var live = false
     @Published var clean = false
+    @Published var movieFormat:MovieFormat?
+    @Published var codecs:[MovieCodec:Bool] = [:]
+    @Published var codec = MovieCodec.hevc
+    @Published var quality = Quality.standard { didSet { prefs.set(quality.rawValue,forKey:"quality") } }
+    @Published var folder = FileManager.default.urls(for:.moviesDirectory,in:.userDomainMask)[0]
+    @Published var space:Int64?
+    @Published var folderChecked = false
+    var folderCheckID = 0
+    @Published var minutes = 0
+    @Published var customMinutes = "90"
+    @Published var limit = 0
+    @Published var elapsed = 0
+    @Published var movieInfo = ""
+    @Published var recording = false
+    @Published var finalizing = false
+    @Published var probing = false
+    var movie:Movie?
+    var recordingStart:TimeInterval = 0
+    var movieTimer:DispatchSourceTimer?
+    var demoTimer:DispatchSourceTimer?
+    var quitting = false
     var generation = 0
     var lastFrame = Date()
     var selected:AVCaptureDevice? { videos.first { $0.uniqueID == video } }
     var volume:Float { gain(level,muted:muted) }
     override init() {
         super.init()
+        quality = Quality(rawValue:prefs.string(forKey:"quality") ?? "") ?? .standard
+        if let path = prefs.string(forKey:"movieFolder") { folder = URL(fileURLWithPath:path,isDirectory:true) }
+        updateSpace()
         range = InputRange(rawValue:prefs.string(forKey:"inputRange") ?? "") ?? .auto
         aspect = DisplayAspect(rawValue:prefs.string(forKey:"aspect") ?? "") ?? .original
         level = prefs.object(forKey:"level") as? Double ?? 0.25
@@ -110,6 +134,10 @@ final class Monitor: NSObject, ObservableObject {
         }
     }
     func stop(_ message:String = "停止中") {
+        endMovie()
+        movieFormat = nil
+        codecs = [:]
+        probing = false
         generation += 1
         if let p = pipe {
             NotificationCenter.default.removeObserver(self,name:nil,object:p.session)
@@ -129,12 +157,13 @@ final class Monitor: NSObject, ObservableObject {
         DispatchQueue.main.async { if self.pipe?.session === session { self.stop(reason+" • 再開してください") } }
     }
     func start() {
-        guard pipe == nil else { return }
+        guard pipe == nil, !recording else { return }
         guard MTLCreateSystemDefaultDevice() != nil else {status = "Metalを利用できません"; return}
         let p = Pipeline()
         pipe = p
         if video == demo {
             pattern = p.frames.synthetic(ramp:mode == rampName)
+            prepareMovie(MovieFormat(width:1920,height:1080,fps:30))
             status = "合成テスト • 1920×1080 • 静止画 / 無音"
             return
         }
@@ -187,6 +216,10 @@ final class Monitor: NSObject, ObservableObject {
         }
     }
     func receive(_ reading:Diagnostics) {
+        if let r = reading.received, !recording {
+            let fps = reading.verified ? 1/reading.shortest.seconds : 1/reading.target.seconds
+            prepareMovie(MovieFormat(width:r.signal.width,height:r.signal.height,fps:fps))
+        }
         diagnostics = reading
         lastFrame = Date()
         stalled = false
@@ -196,6 +229,7 @@ final class Monitor: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline:.now()+2) {
             guard self.generation == token else { return }
             self.stalled = Date().timeIntervalSince(self.lastFrame) > 6
+            if self.stalled { self.endMovie("入力信号が途切れました") }
             self.watch(token)
         }
     }

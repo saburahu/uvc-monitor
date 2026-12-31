@@ -27,6 +27,10 @@ import AVFoundation
     requireTest(m.prefs.string(forKey:"video") == demo)
     m.start()
     requireTest(m.pattern != nil)
+    if CommandLine.arguments.contains("--movie-check") {
+        await checkMovies(m,URL(fileURLWithPath:path,isDirectory:true))
+        return
+    }
     checkModeRecovery(m)
     m.failed(Notification(name:AVCaptureSession.runtimeErrorNotification,object:m.pipe!.session))
     await pause()
@@ -113,4 +117,62 @@ func requireTest(_ condition:Bool,file:String = #fileID,line:Int = #line) {
     monitor.stalled = true
     monitor.receive(recovered)
     requireTest(monitor.diagnostics?.matches == true && !monitor.stalled)
+}
+
+@MainActor func checkMovies(_ m:Monitor,_ dir:URL) async {
+    func waitFor(_ condition:()->Bool) async {
+        for _ in 0..<150 {
+            if condition() {return}
+            try? await Task.sleep(nanoseconds:100_000_000)
+        }
+        print(m.movieInfo)
+        requireTest(false)
+    }
+    await waitFor { !m.probing }
+    let target = dir.appendingPathComponent("removable",isDirectory:true)
+    m.useFolder(target)
+    await waitFor {m.folderWarning != nil}
+    requireTest(!m.canRecord)
+    try! FileManager.default.createDirectory(at:target,withIntermediateDirectories:false)
+    await waitFor {m.canRecord}
+    m.toggleMovie()
+    await waitFor {m.elapsed>=1}
+    try! FileManager.default.moveItem(at:target,to:dir.appendingPathComponent("offline"))
+    await waitFor {!m.recording && m.folderWarning != nil}
+    requireTest(!m.canRecord && m.notice.contains("ディスク"))
+    m.resetFolder()
+    requireTest(m.folder == FileManager.default.urls(for:.moviesDirectory,in:.userDomainMask)[0])
+    m.useFolder(dir)
+    await waitFor {m.canRecord}
+    m.minutes = -1
+    m.customMinutes = "1"
+    m.toggleMovie()
+    await waitFor { m.elapsed>=1 }
+    requireTest(m.limit==60)
+    m.extend(900)
+    requireTest(m.limit==960)
+    m.extend(0)
+    requireTest(m.limit==0)
+    m.extend(1800)
+    requireTest(m.limit>=1801)
+    m.save(dir.appendingPathComponent("during.png"))
+    m.clean=true
+    // Accelerate the same deadline logic for an unattended test.
+    m.limit=m.elapsed+2
+    await waitFor { !m.recording }
+    requireTest(m.movieInfo.contains("指定時間に到達"))
+    requireTest(FileManager.default.fileExists(atPath:dir.appendingPathComponent("during.png").path))
+    m.minutes=0
+    await waitFor {m.canRecord}
+    m.toggleMovie()
+    await waitFor { m.elapsed>=1 }
+    requireTest(m.limit==0)
+    m.stop()
+    await waitFor { !m.recording }
+    requireTest(m.movieInfo.hasPrefix("保存完了"))
+    m.start()
+    await waitFor {m.canRecord}
+    m.toggleMovie()
+    await waitFor {m.elapsed>=1}
+    _ = Timer.scheduledTimer(withTimeInterval:0.1,repeats:false) { _ in NSApp.terminate(nil) }
 }

@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")/../dist/v0.1.7"
+cd "$(dirname "$0")/../dist/v0.2.0"
 arch="${1:-$(uname -m)}"
 case "$arch" in
   arm64) sums=SHA256SUMS; minimum=14.0 ;;

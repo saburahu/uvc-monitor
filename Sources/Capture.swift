@@ -37,7 +37,12 @@ struct Problem: LocalizedError {
     var errorDescription:String? { message }
 }
 
-final class Frames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+final class Frames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
+    // Access only on the common serial sample queue.
+    var movie: Movie?
+    func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        movie?.missed()
+    }
     let queue = DispatchQueue(label:"monitor.frames", qos:.userInteractive)
     private var latest: SourceFrame?
     var redraw:(@MainActor ()->Void)?
@@ -55,8 +60,11 @@ final class Frames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private var count = 0
     var report: ((Reading)->Void)?
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        if output is AVCaptureAudioDataOutput { movie?.samples(sampleBuffer); return }
         guard let pixel = sampleBuffer.imageBuffer else { return }
-        supply(SourceFrame(pixel,description:sampleBuffer.formatDescription))
+        let frame = SourceFrame(pixel,description:sampleBuffer.formatDescription)
+        supply(frame)
+        movie?.frame(frame,sampleBuffer.presentationTimeStamp)
         let now = CACurrentMediaTime()
         guard let start else { self.start = now; return }
         count += 1
@@ -135,6 +143,8 @@ final class Pipeline: @unchecked Sendable {
         // Changing output settings may reset the device to the session preset.
         _ = applyAfterStart(video,mode)
     }
+    private let audioData = AVCaptureAudioDataOutput()
+    private(set) var audioCapture = false
     let audio = AVCaptureAudioPreviewOutput()
     let frames = Frames()
     func configure(_ video:AVCaptureDevice, _ sound:AVCaptureDevice?, _ mode:Mode, route:AudioRoute) throws {
@@ -162,6 +172,11 @@ final class Pipeline: @unchecked Sendable {
             audio.outputDeviceUniqueID = route.outputID
             audio.volume = route.volume
             session.addOutput(audio)
+            if session.canAddOutput(audioData) {
+                audioData.setSampleBufferDelegate(frames,queue:frames.queue)
+                session.addOutput(audioData)
+                audioCapture = true
+            }
         }
     }
     private func apply(_ video:AVCaptureDevice,_ mode:Mode) throws {

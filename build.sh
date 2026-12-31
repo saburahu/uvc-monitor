@@ -4,9 +4,9 @@ cd "$(dirname "$0")"
 root="$PWD"
 arch="${1:-$(uname -m)}"
 case "$arch" in
-  arm64) dir=dist/v0.1.7; minimum=14.0; sums=SHA256SUMS ;;
+  arm64) dir=dist/v0.2.0; minimum=14.0; sums=SHA256SUMS ;;
   x86_64)
-    dir=dist/v0.1.7/intel; minimum=12.0; sums=SHA256SUMS-x86_64
+    dir=dist/v0.2.0/intel; minimum=12.0; sums=SHA256SUMS-x86_64
     # Some standalone Command Line Tools lack Intel Swift compatibility archives.
     if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]]; then
       export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

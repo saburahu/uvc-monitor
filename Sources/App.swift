@@ -55,6 +55,7 @@ struct Screen:View {
                 Picker("入力レンジ",selection:$m.range) {
                     ForEach(InputRange.allCases,id:\.self) { Text($0.rawValue).tag($0) }
                 }.fixedSize()
+                .disabled(m.recording)
                 Text(m.rangeLabel).font(.caption)
                 Spacer()
             }
@@ -79,6 +80,8 @@ struct Screen:View {
                 }.fixedSize().help("映像全体を指定比率で表示します。PNGは原寸です。")
                 Text("表示切替  ⌘I").foregroundStyle(.secondary)
             }.font(.caption)
+            Divider()
+            RecordingPanel(m:m)
         }.padding(12).background(.regularMaterial)
     }
     var body:some View {
@@ -94,6 +97,15 @@ struct Screen:View {
                         Text("映像にはカメラ、音声にはマイクの許可が必要です。開始前に入力を確認してください。").foregroundStyle(.secondary)
                     }
                 }
+            }.overlay(alignment:.topLeading) {
+                if m.recording {
+                    HStack(spacing:6) {
+                        Circle().fill(Color.red).frame(width:9,height:9)
+                        Text(m.finalizing ? "保存中…" : "REC "+clockText(m.elapsed))
+                        if m.limit > 0 { Text("残り "+clockText(m.limit-m.elapsed)) }
+                    }.font(.caption.monospacedDigit()).foregroundStyle(.white).padding(8)
+                     .background(Color.black.opacity(0.72),in:Capsule()).padding(12).allowsHitTesting(false)
+                }
             }.contentShape(Rectangle()).onTapGesture(count:2){ m.clean.toggle() }
             if !m.clean { controls }
         }.frame(minWidth:740,minHeight:430).preferredColorScheme(.dark)
@@ -103,22 +115,28 @@ struct Screen:View {
     }
 }
 @main struct MonitorApp:App {
+    @NSApplicationDelegateAdaptor(QuitGuard.self) var quitGuard
     @StateObject var monitor = Monitor()
     var body:some Scene {
         #if arch(x86_64) || TEST_MONTEREY_UI
-        WindowGroup("UVC Monitor") { Screen(m:monitor) }
+        WindowGroup("UVC Monitor") { Screen(m:monitor).onAppear {quitGuard.monitor=monitor} }
             .commands {
                 CommandGroup(replacing:.newItem) {}
                 monitorCommands
             }
         #else
-        Window("UVC Monitor",id:"monitor") { Screen(m:monitor) }
+        Window("UVC Monitor",id:"monitor") { Screen(m:monitor).onAppear {quitGuard.monitor=monitor} }
             .defaultSize(width:1000,height:680)
             .commands { monitorCommands }
         #endif
     }
     private var monitorCommands:some Commands {
         CommandMenu("モニター") {
+            Button(monitor.recording ? "録画停止" : "録画開始"){monitor.toggleMovie()}.keyboardShortcut("r").disabled(!monitor.canRecord)
+            Button("録画を15分延長"){monitor.extend(900)}.disabled(!monitor.recording || monitor.finalizing)
+            Button("録画を30分延長"){monitor.extend(1800)}.disabled(!monitor.recording || monitor.finalizing)
+            Button("録画時間を制限なしに変更"){monitor.extend(0)}.disabled(!monitor.recording || monitor.finalizing)
+            Divider()
             Button("PNG保存"){monitor.save()}.keyboardShortcut("s").disabled(monitor.pipe == nil)
             Picker("縦横比",selection:$monitor.aspect) {
                 ForEach(DisplayAspect.allCases,id:\.self) { Text($0.label).tag($0) }

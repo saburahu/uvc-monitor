@@ -2,6 +2,14 @@
 
 [日本語](README.md) · Apple Silicon · Intel x86_64 · Windows x64 · [MIT](LICENSE)
 
+## Mac v0.2.0 preview · MP4 recording
+
+Start monitoring, choose a destination (Movies by default), codec, quality and duration, then start recording. ⌘R starts or stops. Recording follows input resolution and timing independently of window size and overlays. Select no audio input for silent video. Monitor volume and mute do not affect AAC recording.
+
+Choose unlimited, 15/30/60/120/180 minutes or a custom 1–10080 minutes. Add 15 or 30 minutes repeatedly or remove the limit during recording. Adding time to an unlimited recording sets the remaining time from now. Extensions apply to this recording only.
+
+At 1080p60, high/standard/long target 15/8/4 Mbps for HEVC and 24/12/6 Mbps for H.264. Actual size varies. HEVC requires hardware support. Intel hardware is untested. Reduce input resolution or frame rate if frames drop.
+
 ## v0.1.7 · Input range
 
 [Mac v0.1.7](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.7) · [Test results](Tests/Results/Range-0.1.7/README.md) · [Release notes](RELEASE.md)
@@ -91,7 +99,7 @@ Delivery rate does not measure unique HDMI frames or end-to-end latency. USB ban
 
 ## Privacy and testing
 
-Preferences and device identifiers stay on the Mac. PNGs are saved where you choose. No network access, ads, purchases, accounts, recording, streaming or copy protection bypass.
+Preferences and device identifiers stay on the Mac. PNGs and MP4s are saved where you choose. No network access, ads, purchases, accounts, streaming or copy protection bypass.
 
 After building, run `./Tests/run.sh` in a logged-in graphical session. It verifies and extracts the archive, opens a synthetic window, briefly enters full screen and tests native-size PNG export. Device discovery is skipped.
 
