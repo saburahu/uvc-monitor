@@ -100,6 +100,7 @@ final class Movie: @unchecked Sendable {
     private var start: CMTime?
     private var last: CMTime?
     private var lastAudio: CMTime?
+    private var audioEnd: CMTime?
     private var ending = false
     private var drops = 0
     private var lastWrite = Date()
@@ -170,6 +171,38 @@ final class Movie: @unchecked Sendable {
         }
     }
     func missed() { queue.async { if !self.ending {self.drops += 1} } }
+    // AVAssetWriter concatenates PCM across a timestamp gap when encoding AAC.
+    // Fill only a confirmed interruption, never advance the real-input watchdog.
+    private func bridgeGap(from end:CMTime, to next:CMTime, like sample:CMSampleBuffer,
+                           into track:AVAssetWriterInput) -> Bool {
+        let gap = next - end
+        guard gap.seconds > 0.002 else {return true}
+        guard gap.seconds <= 3, let desc = sample.formatDescription,
+              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee,
+              asbd.mFormatID == kAudioFormatLinearPCM,
+              asbd.mFormatFlags & (kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsFloat) != 0,
+              (8000...384000).contains(asbd.mSampleRate) else {return false}
+        let rate = CMTimeScale(asbd.mSampleRate)
+        let count = Int((gap.seconds * asbd.mSampleRate).rounded())
+        let format = AVAudioFormat(cmAudioFormatDescription:desc)
+        guard let pcm = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:AVAudioFrameCount(count)) else {return false}
+        pcm.frameLength = AVAudioFrameCount(count)
+        for buffer in UnsafeMutableAudioBufferListPointer(pcm.mutableAudioBufferList) {
+            guard let data = buffer.mData else {return false}
+            memset(data,0,Int(buffer.mDataByteSize))
+        }
+        var timing = CMSampleTimingInfo(duration:CMTime(value:1,timescale:rate),
+                                        presentationTimeStamp:end,decodeTimeStamp:.invalid)
+        var silence:CMSampleBuffer?
+        guard CMSampleBufferCreate(allocator:nil,dataBuffer:nil,dataReady:false,
+                  makeDataReadyCallback:nil,refcon:nil,formatDescription:desc,sampleCount:count,
+                  sampleTimingEntryCount:1,sampleTimingArray:&timing,sampleSizeEntryCount:0,
+                  sampleSizeArray:nil,sampleBufferOut:&silence) == noErr,let silence,
+              CMSampleBufferSetDataBufferFromAudioBufferList(silence,blockBufferAllocator:nil,
+                  blockBufferMemoryAllocator:nil,flags:0,bufferList:pcm.audioBufferList) == noErr,
+              CMSampleBufferSetDataReady(silence) == noErr else {return false}
+        return track.isReadyForMoreMediaData && track.append(silence)
+    }
     func samples(_ sample:CMSampleBuffer) {
         guard audio != nil else { return }
         guard audioSlots.wait(timeout:.now()) == .success else { stop("音声の書き込みが追いつきません"); return }
@@ -179,10 +212,15 @@ final class Movie: @unchecked Sendable {
             guard let audio = self.audio, !self.ending, let start = self.start,t.isNumeric,t >= start else {return}
             if let end = self.deadline,t >= end {return}
             if let previous = self.lastAudio,t <= previous {return}
+            if let previousEnd = self.audioEnd,
+               !self.bridgeGap(from:previousEnd,to:t,like:sample,into:audio) {
+                self.finish("音声の途絶後に録音時刻を維持できません"); return
+            }
             guard audio.isReadyForMoreMediaData, audio.append(sample) else {
                 self.finish("音声の書き込みに失敗しました"); return
             }
             self.lastAudio = t
+            self.audioEnd = sample.duration.isNumeric && sample.duration > .zero ? t + sample.duration : nil
         }
     }
     private func write(_ source:SourceFrame,_ t:CMTime) {
