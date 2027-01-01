@@ -1,8 +1,43 @@
 # UVC Monitor
 
-[English](README.en.md) · Apple Silicon · Intel x86_64 · Windows x64 · [MIT](LICENSE)
+[English](README.en.md) · Apple Silicon · Intel Mac · Windows x64 · [MIT](LICENSE)
 
-## Mac v0.2.0 確認版 · MP4録画
+**ゲーム機やHDMI機器の映像を、手元のMac・Windowsの画面で。**
+
+UVC Monitorは、USBキャプチャー機器につないだHDMI映像と音声をPCで楽しむための、シンプルな無料モニターアプリです。録画ソフトの複雑な設定は不要。ゲーム機で遊ぶときや、カメラの映像を大きく確認したいとき、USBキャプチャーの動作や映像の階調を確かめたいときに使えます。
+
+- **映像と音声をリアルタイムに表示**：USB映像・音声入力を選択。全画面表示、音量調整・消音に対応。
+- **見たい瞬間を原寸PNGで保存**：ウィンドウの大きさ・黒帯・操作パネルに左右されません。
+- **映像の見え方を調整**：入力レンジの自動・フル・リミテッド切替、階調テスト、解像度や受信fpsの確認。
+- **無料・広告なし**：アカウント不要、ネットワーク通信なし。対応機器に追加ドライバーは不要です。
+
+![Mac版の合成カラーバーと操作パネル](Assets/SyntheticPreview.png)
+
+## ダウンロード（v0.1.7）
+
+| OS | ダウンロード | SHA-256 |
+|---|---|---|
+| macOS 14+ · Apple Silicon | [UVC-Monitor-Mac-arm64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-arm64.zip) | [SHA256SUMS](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS) |
+| macOS 12+ · Intel | [UVC-Monitor-Mac-x86_64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-x86_64.zip) | [SHA256SUMS-x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS-x86_64) |
+| Windows 10/11 · x64 | [UVC-Monitor-Windows-x64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Windows-x64.zip) | [SHA256SUMS-Windows-x64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS-Windows-x64) |
+
+[最新版のリリースと変更内容](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.7) · [試験結果](Tests/Results/Range-0.1.7/README.md) · [リリースノート](RELEASE.md)
+
+### すぐに使ってみる
+
+1. USBキャプチャーをPCに接続し、ゲーム機などをHDMIでつなぎます。
+2. お使いのOSのZIPを展開してアプリを起動し、映像・形式・音声を選びます。Windowsでは「形式取得」を押します。
+3. 「開始」でモニター表示。機器なしでも「合成テスト」で画面表示や階調設定、PNG保存を試せます。
+
+macOS版はMetal対応GPUが必要で未公証、Windows版はMedia Foundationが必要で未署名です。操作画面は日本語です。現在の正式版は表示と静止画保存専用で、動画録画・配信は行いません。受信できる解像度・fpsや遅延は接続機器・入力形式・USB環境によります。
+
+## v0.2.0 録画確認版（Mac・Windows）
+
+上の正式版ダウンロードは v0.1.7 です。録画はこの開発ブランチからビルドして試せます。[変更点の草案](RELEASE-0.2.0.md) · [仕様比較と実機試験表](Tests/Recording-0.2.0.md)
+
+両OSでMP4（H.264／HEVC）に対応します。初期設定は標準画質、時間制限なし。Macは利用可能ならHEVC、WindowsはH.264が初期値です。録画前に入力レンジを選んでください。音声を選ぶと消音中も録音されます。保存先を取り外すとMP4を再生できなくなる場合があります。
+
+### Macでの録画
 
 モニターを開始し、保存先（初期値はムービー）、形式、画質、時間を選んで「録画開始」。⌘Rでも開始・停止できます。ウィンドウの大きさや操作表示に影響されず、入力解像度と入力の時刻に合わせて記録します。音声入力が「なし」なら無音、それ以外はモニターの音量・消音と独立したAACです。
 
@@ -11,8 +46,6 @@
 1080p60の映像の目標値は高画質／標準／長時間の順にHEVCで15／8／4 Mbps、H.264で24／12／6 Mbps。実際の容量は映像により変わります。HEVCはハードウェア対応時のみ。Intel Macは実機未検証です。高負荷でフレーム落ちが出る場合は入力側の解像度やfpsを下げてください。
 
 ## v0.1.7 · 入力レンジ
-
-[Mac v0.1.7](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.7) · [試験結果](Tests/Results/Range-0.1.7/README.md) · [リリースノート](RELEASE.md)
 
 「合成テスト」→「形式」→「黒・白の階調」→「開始」で、機器なしで比較できます。従来のカラーバーも選べます。表示中に操作パネルの「入力レンジ」を切り替えるとプレビューと次のPNGに反映されます。設定は全入力で共通で、次回も復元されます。
 
@@ -26,11 +59,6 @@
 
 上段は左から 0, 8, 15, 16, 17, 24, 32, 64, 128, 192, 224, 234, 235, 236, 247, 255。下段は0～255です。リミテッドでは16以下と235以上がそれぞれ同じ黒と白になり、128は130になります。
 
-| Mac | ZIP | SHA-256 |
-|---|---|---|
-| Apple Silicon · macOS 14+ | [UVC-Monitor-Mac-arm64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-arm64.zip) | [SHA256SUMS](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS) |
-| Intel · macOS 12+ | [UVC-Monitor-Mac-x86_64.zip](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/UVC-Monitor-Mac-x86_64.zip) | [SHA256SUMS-x86_64](https://github.com/saburahu/uvc-monitor/releases/download/v0.1.7/SHA256SUMS-x86_64) |
-
 ## Windows x64
 
 v0.2.0 録画確認版。モニター開始後、Ctrl+R で MP4 録画を開始・停止できます。既定の保存先は「ビデオ」です。[正式版 v0.1.7](https://github.com/saburahu/uvc-monitor/releases/tag/v0.1.7)
@@ -43,8 +71,6 @@ Windows 10/11 x64 向け。Media Foundation が必要です。未署名です。
 
 ゲーム機などのHDMI映像を、USBキャプチャー経由でMacに表示するモニターアプリです。映像と音声を個別に選べて、全画面でのプレイ中にも原寸のPNGを保存できます。操作画面は日本語です。
 
-![合成テストモードのカラーバーと操作パネル](Assets/SyntheticPreview.png)
-
 Apple SiliconはmacOS 14以降、IntelはmacOS 12以降。Metal対応GPUが必要です。
 
 ## インストール
@@ -56,13 +82,23 @@ Macと、macOSが認識するUSB映像入力（UVC）が必要です。合成テ
 ```sh
 ./build.sh
 # Apple Silicon
-open "dist/v0.1.7/UVC Monitor.app"
-# Intelでは代わりに open "dist/v0.1.7/intel/UVC Monitor.app"
+open "dist/v0.2.0/UVC Monitor.app"
+# Intelでは代わりに open "dist/v0.2.0/intel/UVC Monitor.app"
 ```
 
 Intel向けはIntel用Swift互換ライブラリを含むXcodeを推奨します。Apple Siliconからも `./build.sh x86_64` で作成し、`./Tests/run.sh x86_64 --verify-only` で起動せず検証できます。
 
-**配布版を使う場合**は[リリースノート](RELEASE.md)にある対象MacのZIPとチェックサムを同じフォルダに置き、Apple Siliconなら `shasum -a 256 -c SHA256SUMS`、Intelなら `shasum -a 256 -c SHA256SUMS-x86_64` を実行します。OKを確認後にZIPを展開し、アプリを「アプリケーション」に移動します。アドホック署名で未公証のため、ダウンロード版の起動がブロックされる場合はソースからビルドしてください。
+**配布版を使う場合**は[リリースノート](RELEASE.md)にある対象MacのZIPとチェックサムを同じフォルダに置き、Apple Siliconなら `shasum -a 256 -c SHA256SUMS`、Intelなら `shasum -a 256 -c SHA256SUMS-x86_64` を実行します。OKを確認後にZIPを展開し、アプリを「アプリケーション」に移動します。アドホック署名でAppleによる公証は受けていませんが、通常はソースから再ビルドする必要はありません。
+
+### Macで初回起動が止められたら
+
+公式GitHubから取得したZIPのSHA-256が一致し、入手元と内容を信頼できる場合に限り、macOSのアプリ単位の許可を利用できます。
+
+1. アプリを一度開いて、未公証・開発元未確認の警告を閉じます。
+2. システム設定の「プライバシーとセキュリティ」を開き、セキュリティ欄の「このまま開く」を選びます。
+3. 再度表示される警告を確認し、信頼できる場合のみ開くことを承認します。
+
+許可したアプリは次回から通常どおり起動できます。Mac全体のセキュリティ設定を弱める必要はありません。破損・マルウェア検出やチェックサムの不一致がある場合は起動せず、入手元とファイルを確認してください。組織の管理ポリシーによって許可できない場合もあります。[Apple公式の案内](https://support.apple.com/ja-jp/102445)を参照してください。
 
 ## 最初の使い方
 
@@ -103,7 +139,7 @@ Intel向けはIntel用Swift互換ライブラリを含むXcodeを推奨します
 
 ## プライバシーと開発
 
-設定と機器識別子はMac内に保存し、PNGとMP4は指定した場所に保存します。ネットワーク通信、広告、課金、アカウント、配信、保護映像の回避機能はありません。
+設定と機器識別子はPC内に保存し、PNGとMP4は指定した場所に保存します。ネットワーク通信、広告、課金、アカウント、配信、保護映像の回避機能はありません。
 
 ビルド後に `./Tests/run.sh` を実行すると、ZIPの検証、展開、合成テスト用ウィンドウの起動、全画面切替、原寸PNG保存を試験します。GUIにログインした状態で実行してください。実機は列挙しません。
 
