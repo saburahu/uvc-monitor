@@ -130,10 +130,18 @@ func requireTest(_ condition:Bool,file:String = #fileID,line:Int = #line) {
     }
     await waitFor { !m.probing }
     let target = dir.appendingPathComponent("removable",isDirectory:true)
+    try! FileManager.default.createDirectory(at:target,withIntermediateDirectories:false)
     m.useFolder(target)
+    await waitFor {m.canRecord}
+    let offline = dir.appendingPathComponent("detached")
+    try! FileManager.default.moveItem(at:target,to:offline)
+    try! FileManager.default.createDirectory(at:target,withIntermediateDirectories:false)
+    m.updateSpace()
     await waitFor {m.folderWarning != nil}
     requireTest(!m.canRecord)
-    try! FileManager.default.createDirectory(at:target,withIntermediateDirectories:false)
+    try! FileManager.default.moveItem(at:target,to:dir.appendingPathComponent("replacement"))
+    try! FileManager.default.moveItem(at:offline,to:target)
+    m.updateSpace()
     await waitFor {m.canRecord}
     m.toggleMovie()
     await waitFor {m.elapsed>=1}

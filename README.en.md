@@ -39,6 +39,8 @@ Both platforms record MP4 (H.264 or HEVC) with standard quality and no time limi
 
 ### Recording on Mac
 
+Reselect any destination saved by an earlier preview. Mac checks both volume and folder identity. Volumes without a UUID require reselection after relaunch.
+
 Start monitoring, choose a destination (Movies by default), codec, quality and duration, then start recording. ⌘R starts or stops. Recording follows input resolution and timing independently of window size and overlays. Select no audio input for silent video. Monitor volume and mute do not affect AAC recording.
 
 Choose unlimited, 15/30/60/120/180 minutes or a custom 1–10080 minutes. Add 15 or 30 minutes repeatedly or remove the limit during recording. Adding time to an unlimited recording sets the remaining time from now. Extensions apply to this recording only.

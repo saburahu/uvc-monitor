@@ -56,12 +56,24 @@ struct MovieFormat: Equatable {
 struct MoviePlan {
     let format: MovieFormat, codec: MovieCodec, quality: Quality
     let hardware: Bool, audio: Bool, range: InputRange, folder: URL
+    let destinationID: String
+    static func identity(_ folder:URL) throws -> String {
+        let url = URL(fileURLWithPath:folder.path,isDirectory:true).resolvingSymlinksInPath()
+        let attrs = try FileManager.default.attributesOfItem(atPath:url.path)
+        guard let inode = attrs[.systemFileNumber] as? NSNumber,
+              let device = attrs[.systemNumber] as? NSNumber else {throw Problem("録画先を識別できません")}
+        let uuid = try url.resourceValues(forKeys:[.volumeUUIDStringKey]).volumeUUIDString
+        return (uuid ?? "session-"+device.stringValue)+"/"+inode.stringValue
+    }
     var bits: Int { format.rate(codec,quality) + (audio ? 192000 : 0) }
     var reserve: Int64 { max(128_000_000,Int64(bits)*3) }
     func available() throws -> Int64 {
-        return try Self.capacity(folder)-reserve
+        return try Self.capacity(folder,destinationID)-reserve
     }
-    static func capacity(_ folder:URL) throws -> Int64 {
+    static func capacity(_ folder:URL,_ expected:String) throws -> Int64 {
+        guard !expected.isEmpty,try identity(folder) == expected else {
+            throw Problem("保存先ディスクまたはフォルダが異なります。保存先を選び直してください")
+        }
         // Avoid cached URL properties after a volume disappears or remounts.
         let current = URL(fileURLWithPath:folder.path,isDirectory:true)
         let values = try current.resourceValues(forKeys:[.volumeAvailableCapacityKey,.isDirectoryKey,.isWritableKey])
@@ -144,6 +156,12 @@ final class Movie: @unchecked Sendable {
         guard writer.startWriting() else {throw writer.error ?? Problem("録画を開始できません")}
     }
 
+    private var seconds = 0
+    func setLimit(_ value:Int) {queue.async { self.seconds = value }}
+    private var deadline:CMTime? {
+        guard let start,seconds > 0 else {return nil}
+        return start + CMTime(value:Int64(seconds),timescale:1)
+    }
     func frame(_ source:SourceFrame, _ time:CMTime) {
         guard slots.wait(timeout:.now()) == .success else { missed(); return }
         queue.async {
@@ -159,6 +177,7 @@ final class Movie: @unchecked Sendable {
             defer {self.audioSlots.signal()}
             let t = sample.presentationTimeStamp
             guard let audio = self.audio, !self.ending, let start = self.start,t.isNumeric,t >= start else {return}
+            if let end = self.deadline,t >= end {return}
             if let previous = self.lastAudio,t <= previous {return}
             guard audio.isReadyForMoreMediaData, audio.append(sample) else {
                 self.finish("音声の書き込みに失敗しました"); return
@@ -168,6 +187,7 @@ final class Movie: @unchecked Sendable {
     }
     private func write(_ source:SourceFrame,_ t:CMTime) {
         guard !ending, t.isNumeric else { return }
+        if let end = deadline,t >= end {finish("指定時間に到達");return}
         let f = plan.format
         guard source.image.extent.size == CGSize(width:f.width,height:f.height) else {finish("入力解像度が変わりました");return}
         if let last,t <= last {drops += 1;return}
@@ -198,9 +218,12 @@ final class Movie: @unchecked Sendable {
         }
     }
     private func complete(_ text:String) {
+        var message = text
+        if audio != nil && lastAudio == nil {message += " • 音声なし（録音入力未受信）"}
         if (try? plan.available()) == nil || text.contains("保存先にアクセスできません") {
-            completed?("録画停止 • 保存先にアクセスできません。ディスクの接続を確認してください。録画ファイルが正常に保存されていない可能性があります。")
-        } else { completed?(text) }
+            message = message.replacingOccurrences(of:"保存完了",with:"録画停止") + " • 保存先にアクセスできません。ディスクの接続を確認してください。録画ファイルが正常に保存されていない可能性があります。"
+        }
+        completed?(message)
     }
     func stop(_ reason:String = "") {queue.async {self.finish(reason)}}
     private func finish(_ reason:String) {
@@ -212,15 +235,16 @@ final class Movie: @unchecked Sendable {
             complete("録画失敗 • "+error)
             return
         }
-        writer.endSession(atSourceTime:last+CMTime(seconds:1/plan.format.fps,preferredTimescale:60000))
+        let end = last+CMTime(seconds:1/plan.format.fps,preferredTimescale:60000)
+        writer.endSession(atSourceTime:min(end,deadline ?? end))
         video.markAsFinished()
         audio?.markAsFinished()
         writer.finishWriting {
             let problem = self.writer.error?.localizedDescription ?? "保存できませんでした"
-            let note = self.audio != nil && self.lastAudio == nil ? "音声なし" : reason
+            let note = reason
             let info = [note,self.drops>0 ? "落ち \(self.drops)フレーム" : ""].filter{!$0.isEmpty}
             self.complete(self.writer.status == .completed ?
-                (["保存完了",self.url.lastPathComponent]+info).joined(separator:" • ") : "録画失敗 • "+problem)
+                ([(reason.isEmpty || reason == "指定時間に到達") && !(self.audio != nil && self.lastAudio == nil) ? "保存完了" : "部分保存",self.url.lastPathComponent]+info).joined(separator:" • ") : "録画失敗 • "+problem+(reason.isEmpty ? "" : " • "+reason))
         }
     }
 }

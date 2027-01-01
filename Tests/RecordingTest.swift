@@ -34,29 +34,52 @@ func sound(_ index:Int) -> CMSampleBuffer {
         let f=MovieFormat(width:1920,height:1080,fps:60)
         precondition(Quality.allCases.map{f.rate(.h264,$0)} == [24000000,12000000,6000000])
         precondition(Quality.allCases.map{f.rate(.hevc,$0)} == [15000000,8000000,4000000])
+        let folder=URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
+        let id=try MoviePlan.identity(folder)
+        do {
+            _ = try MoviePlan.capacity(folder,"wrong-volume/"+id)
+            fatalError("accepted wrong volume")
+        } catch is Problem { print("volume mismatch rejected") }
+        var tested = 0
         for codec in MovieCodec.allCases {
             let hw=f.supports(codec,hardware:true)
             print(codec.rawValue,"hardware",hw)
             guard hw || (codec == .h264 && f.supports(codec,hardware:false)) else {continue}
             let plan=MoviePlan(format:f,codec:codec,quality:.standard,hardware:hw,audio:true,range:.auto,
-                               folder:URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true))
+                               folder:folder,destinationID:id)
+            tested += 1
             let m=try Movie(plan)
             let done=DispatchSemaphore(value:0)
             m.completed = { text in print(text);done.signal() }
             let bounds=CGRect(x:0,y:0,width:f.width,height:f.height)
             let bg=CIImage(color:.blue).cropped(to:bounds)
+            let silent=try Movie(plan)
+            let stopped=DispatchSemaphore(value:0)
+            silent.completed = { text in
+                print(text)
+                precondition(text.contains("音声なし") && text.contains("音声入力が停止") && !text.contains("保存完了"))
+                stopped.signal()
+            }
+            silent.frame(SourceFrame(bg),.zero)
+            Thread.sleep(forTimeInterval:0.15)
+            silent.frame(SourceFrame(bg),CMTime(value:4,timescale:1))
+            silent.check()
+            precondition(stopped.wait(timeout:.now()+8) == .success)
+            m.setLimit(1)
+            m.setLimit(0)
+            m.setLimit(3)
             let start=CACurrentMediaTime()
-            for i in 0..<180 {
+            for i in 0..<185 {
                 let bar=CIImage(color:.yellow).cropped(to:CGRect(x:i*10,y:100,width:100,height:880))
                 m.frame(SourceFrame(bar.composited(over:bg)),CMTime(value:Int64(i+600),timescale:60))
                 m.samples(sound(i))
                 if i%60==59 {m.check()}
                 Thread.sleep(forTimeInterval:max(0,start+Double(i+1)/60-CACurrentMediaTime()))
             }
-            m.stop()
+
             precondition(done.wait(timeout:.now()+10) == .success)
             let asset=AVURLAsset(url:m.url)
-            precondition(abs(asset.duration.seconds-3)<0.1)
+            precondition(abs(asset.duration.seconds-3)<0.002)
             precondition(asset.tracks(withMediaType:.audio).count==1)
             let track=asset.tracks(withMediaType:.video)[0]
             precondition(track.naturalSize==bounds.size)
@@ -67,7 +90,8 @@ func sound(_ index:Int) -> CMSampleBuffer {
             var frames=0
             while output.copyNextSampleBuffer() != nil {frames+=1}
             print("decoded",frames,"duration",asset.duration.seconds)
-            precondition(reader.status == .completed && frames>=170)
+            precondition(reader.status == .completed && frames>=170 && frames<=180)
         }
+        precondition(tested > 0)
     }
 }

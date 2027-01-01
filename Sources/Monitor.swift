@@ -53,10 +53,11 @@ final class Monitor: NSObject, ObservableObject {
     @Published var folder = FileManager.default.urls(for:.moviesDirectory,in:.userDomainMask)[0]
     @Published var space:Int64?
     @Published var folderChecked = false
+    var destinationID = ""
     var folderCheckID = 0
     @Published var minutes = 0
     @Published var customMinutes = "90"
-    @Published var limit = 0
+    @Published var limit = 0 { didSet { movie?.setLimit(limit) } }
     @Published var elapsed = 0
     @Published var movieInfo = ""
     @Published var recording = false
@@ -74,7 +75,10 @@ final class Monitor: NSObject, ObservableObject {
     override init() {
         super.init()
         quality = Quality(rawValue:prefs.string(forKey:"quality") ?? "") ?? .standard
-        if let path = prefs.string(forKey:"movieFolder") { folder = URL(fileURLWithPath:path,isDirectory:true) }
+        if let path = prefs.string(forKey:"movieFolder") {
+            folder = URL(fileURLWithPath:path,isDirectory:true)
+            destinationID = prefs.string(forKey:"movieDestinationID") ?? ""
+        } else { destinationID = (try? MoviePlan.identity(folder)) ?? "" }
         updateSpace()
         range = InputRange(rawValue:prefs.string(forKey:"inputRange") ?? "") ?? .auto
         aspect = DisplayAspect(rawValue:prefs.string(forKey:"aspect") ?? "") ?? .original

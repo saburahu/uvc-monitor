@@ -11,7 +11,7 @@ extension Monitor {
     var plan:MoviePlan? {
         guard let format = movieFormat,let hardware = codecs[codec] else {return nil}
         return MoviePlan(format:format,codec:codec,quality:quality,hardware:hardware,
-                         audio:!sound.isEmpty,range:range,folder:folder)
+                         audio:!sound.isEmpty,range:range,folder:folder,destinationID:destinationID)
     }
     var canRecord:Bool { !finalizing && (recording || (pipe != nil && plan != nil && folderChecked && folderWarning == nil && !stalled)) }
     var estimate:String {
@@ -51,14 +51,14 @@ extension Monitor {
     }
     var folderWarning:String? {
         guard folderChecked else {return nil}
-        guard let space else {return "保存先が見つからないか、書き込めません"}
+        guard let space else {return "保存先が異なるか書き込めません。接続を確認し、必要なら保存先を選び直してください"}
         return space <= (plan?.reserve ?? 0) ? "保存先の空き容量が不足しています" : nil
     }
     func updateSpace() {
         folderCheckID += 1
-        let id = folderCheckID, target = folder
+        let id = folderCheckID, target = folder, expected = destinationID
         DispatchQueue.global(qos:.utility).async { [weak self] in
-            let capacity = try? MoviePlan.capacity(target)
+            let capacity = try? MoviePlan.capacity(target,expected)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.folderCheckID == id else {return}
                 if self.space != capacity {self.space=capacity}
@@ -75,6 +75,8 @@ extension Monitor {
         guard !recording else {return}
         folderChecked=false
         space=nil
+        destinationID = (try? MoviePlan.identity(url)) ?? ""
+        prefs.set(destinationID.hasPrefix("session-") ? "" : destinationID,forKey:"movieDestinationID")
         folder=url
         prefs.set(url.path,forKey:"movieFolder")
         updateSpace()
@@ -118,6 +120,7 @@ extension Monitor {
     }
     private func attach(_ writer:Movie,_ p:Pipeline) {
         movie=writer
+        writer.setLimit(limit)
         writer.completed = { [weak self] text in DispatchQueue.main.async {self?.finishedMovie(text)} }
         writer.report = { [weak self] drops,bytes in
             DispatchQueue.main.async {
