@@ -1,4 +1,5 @@
 #pragma once
+#include <future>
 #include <deque>
 #include <condition_variable>
 #include <filesystem>
@@ -12,7 +13,7 @@ struct Plan {
   bool hevc = false, audio = false;
   int quality = 1;
   double seconds = 0;
-  DWORD disk = 0;
+  S destination;
   Image synthetic;
   bool tone = false;
   DWORD rate() const {
@@ -41,16 +42,80 @@ struct Plan {
 struct Space {
   S reason;
   double available = 0;
-  DWORD serial = 0;
+  S id, resolved;
+};
+// Use the target directory, not the spelling of its drive letter or junction.
+struct Directory {
+  HANDLE handle;
+  explicit Directory(const S &name, bool pin = false)
+      : handle(CreateFileW(name.c_str(), FILE_READ_ATTRIBUTES,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | (pin ? 0 : FILE_SHARE_DELETE), nullptr,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr)) {}
+  Directory(const Directory &) = delete;
+  ~Directory() {
+    if (handle != INVALID_HANDLE_VALUE)
+      CloseHandle(handle);
+  }
+  Space identify() const {
+    Space s;
+    if (handle == INVALID_HANDLE_VALUE) {
+      s.reason = L"保存先切断またはアクセス不可";
+      return s;
+    }
+    s.reason = L"ディスクまたはフォルダーを識別できません";
+    BY_HANDLE_FILE_INFORMATION info{};
+    wchar_t path[32768]{};
+    DWORD len = GetFinalPathNameByHandleW(handle, path, 32768, VOLUME_NAME_GUID);
+    if (!len || len >= 32768 || !GetFileInformationByHandle(handle, &info) ||
+        !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !info.dwVolumeSerialNumber)
+      return s;
+    S resolved(path);
+    auto end = resolved.find(L'}');
+    if (end == S::npos)
+      return s;
+    wchar_t format[32]{};
+    if (!GetVolumeInformationByHandleW(handle, nullptr, 0, nullptr, nullptr, nullptr, format, 32))
+      return s;
+    bool persistent = !_wcsicmp(format, L"NTFS") || !_wcsicmp(format, L"ReFS");
+    S key = resolved.substr(0, end + 1) + L"/" + to_wstring(info.dwVolumeSerialNumber) + L"/";
+    FILE_ID_INFO id{};
+    if (GetFileInformationByHandleEx(handle, FileIdInfo, &id, sizeof(id))) {
+      bool any = false;
+      for (auto b : id.FileId.Identifier) {
+        any |= b != 0;
+        key += to_wstring(b) + L".";
+      }
+      if (!any)
+        return s;
+    } else {
+      if (!info.nFileIndexHigh && !info.nFileIndexLow)
+        return s;
+      key += L"index-" + to_wstring(info.nFileIndexHigh) + L"." + to_wstring(info.nFileIndexLow);
+    }
+    if (!info.ftCreationTime.dwHighDateTime && !info.ftCreationTime.dwLowDateTime)
+      return s;
+    s.id = key + L"/" + to_wstring(info.ftCreationTime.dwHighDateTime) + L"." +
+           to_wstring(info.ftCreationTime.dwLowDateTime);
+    // FAT-family file indexes may change across mounts. Never persist them across launches.
+    if (!persistent)
+      s.id = L"session:" + s.id;
+    s.resolved = resolved;
+    s.reason.clear();
+    return s;
+  }
 };
 Space inspect(const Plan &p, bool writable = true) {
-  Space s;
+  Directory directory(p.folder);
+  auto s = directory.identify();
+  if (!s.reason.empty())
+    return s;
+  if (p.destination.empty() || s.id != p.destination) {
+    s.reason = L"保存先ディスクまたはフォルダーが異なります・再選択してください";
+    return s;
+  }
   ULARGE_INTEGER free{};
-  wchar_t root[MAX_PATH]{};
-  if (p.folder.empty() || !GetVolumePathNameW(p.folder.c_str(), root, MAX_PATH) ||
-      !GetVolumeInformationW(root, nullptr, 0, &s.serial, nullptr, nullptr, nullptr, 0) ||
-      !GetDiskFreeSpaceExW(p.folder.c_str(), &free, nullptr, nullptr)) {
-    s.reason = L"録画先が見つかりません";
+  if (!GetDiskFreeSpaceExW(s.resolved.c_str(), &free, nullptr, nullptr)) {
+    s.reason = L"保存先切断または空き容量取得失敗";
     return s;
   }
   s.available = double(free.QuadPart) - max(128000000., p.bits() * 3);
@@ -63,7 +128,7 @@ Space inspect(const Plan &p, bool writable = true) {
     CoCreateGuid(&g);
     wchar_t text[48];
     StringFromGUID2(g, text, 48);
-    auto name = fs::path(p.folder) / (S(L".uvc-") + text);
+    auto name = fs::path(s.resolved) / (S(L".uvc-") + text);
     HANDLE h = CreateFileW(name.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
                            FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
     if (h == INVALID_HANDLE_VALUE)
@@ -90,18 +155,25 @@ struct Encoder {
     wchar_t name[90];
     swprintf(name, 90, L"UVC-%04d%02d%02d-%02d%02d%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute,
              t.wSecond);
-    for (int i = 0;; i++) {
-      S candidate =
-          (fs::path(p.folder) / (S(name) + (i ? L"-" + to_wstring(i) : L"") + L".mp4")).wstring();
-      HRESULT hr = MFCreateFile(MF_ACCESSMODE_WRITE, MF_OPENMODE_FAIL_IF_EXIST, MF_FILEFLAGS_NONE,
-                                candidate.c_str(), &file);
-      if ((hr == HRESULT_FROM_WIN32(ERROR_FILE_EXISTS) ||
-           hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) &&
-          i < 9999)
-        continue;
-      check(hr);
-      path = candidate;
-      break;
+    {
+      Directory pin(p.folder, true);
+      auto target = pin.identify();
+      if (p.destination.empty() || target.id != p.destination)
+        throw HRESULT_FROM_WIN32(ERROR_NOT_SAME_DEVICE);
+      for (int i = 0;; i++) {
+        S candidate =
+            (fs::path(target.resolved) / (S(name) + (i ? L"-" + to_wstring(i) : L"") + L".mp4"))
+                .wstring();
+        HRESULT hr = MFCreateFile(MF_ACCESSMODE_WRITE, MF_OPENMODE_FAIL_IF_EXIST, MF_FILEFLAGS_NONE,
+                                  candidate.c_str(), &file);
+        if ((hr == HRESULT_FROM_WIN32(ERROR_FILE_EXISTS) ||
+             hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) &&
+            i < 9999)
+          continue;
+        check(hr);
+        path = candidate;
+        break;
+      }
     }
     P<IMFAttributes> opts;
     check(MFCreateAttributes(&opts, 3));
@@ -217,21 +289,68 @@ struct Recorder {
   int images = 0;
   double firstVideo = -1;
   LONGLONG sourceBase = -1, lastPts = -1, lastSound = -1;
-  DWORD volumeId = 0;
-  // Tests substitute a missing folder without unplugging a user's drive.
-  Space (*checkSpace)(const Plan &, bool) = inspect;
-  void finish(S why = L"") {
-    lock_guard lk(gate);
-    if (!why.empty() && reason.empty())
+  enum class Outcome { Normal, Partial, Failed, Uncertain };
+  Outcome outcome = Outcome::Failed;
+  enum class Fault { None, Write, Finalize, Encoder };
+  Fault fault = Fault::None;
+  bool timed = false;
+  LONGLONG videoEnd = -1, audioEnd = -1;
+  atomic<double> origin = 0;
+  atomic<int> clipped = 0, rejected = 0;
+  S problem;
+  void finishLocked(S why) {
+    if (!stop && !why.empty())
       reason = why;
     stop = true;
     ready.notify_all();
   }
+  void deadlineStop(double t) {
+    lock_guard lk(gate);
+    double cut = limit.load();
+    bool crossed = videoEnd >= llround(cut * ticks) && (!plan.audio || audioEnd >= llround(cut * ticks));
+    if (!stop && origin > 0 && cut > 0 && (crossed || t - origin >= cut + (plan.synthetic ? 0 : .12))) {
+      timed = true;
+      finishLocked(L"");
+    }
+  }
+  bool trim(Packet &pkt) {
+    (pkt.image ? videoEnd : audioEnd) = pkt.pts;
+    double seconds = limit.load();
+    if (seconds <= 0)
+      return true;
+    LONGLONG remain = llround(seconds * ticks) - pkt.pts;
+    if (remain <= 0) {
+      rejected++;
+      return false;
+    }
+    if (pkt.duration > remain) {
+      clipped++;
+      if (pkt.image)
+        pkt.duration = remain;
+      else {
+        auto frames = remain * 48000 / ticks;
+        if (!frames)
+          return false;
+        pkt.pcm.resize(size_t(frames) * 4);
+        pkt.duration = frames * ticks / 48000;
+      }
+    }
+    return true;
+  }
+  // Tests substitute a missing folder without unplugging a user's drive.
+  Space (*checkSpace)(const Plan &, bool) = inspect;
+  void finish(S why = L"") {
+    lock_guard lk(gate);
+    finishLocked(why);
+  }
   void extend(int minutes) {
+    lock_guard lk(gate);
+    if (stop)
+      return;
     double old = limit.load();
     limit = minutes ? (old ? old : elapsed()) + minutes * 60. : 0;
   }
-  double elapsed() { return writing ? max(0., now() - epoch) : 0; }
+  double elapsed() { return writing && origin > 0 ? max(0., now() - origin) : 0; }
   void video(Image f, double at, LONGLONG source) {
     if (!writing || stop)
       return;
@@ -249,14 +368,15 @@ struct Recorder {
     }
     if (firstVideo < 0) {
       firstVideo = at;
+      origin = at;
       sourceBase = source;
     }
-    LONGLONG pts = llround((at - epoch) * ticks);
+    LONGLONG pts = llround((at - firstVideo) * ticks);
     if (source >= 0 && sourceBase >= 0)
-      pts = llround((firstVideo - epoch) * ticks) + source - sourceBase;
+      pts = source - sourceBase;
     // Ignore a broken camera clock rather than producing a multi-hour sample gap.
-    if (abs(pts - llround((at - epoch) * ticks)) > 2 * ticks) {
-      pts = llround((at - epoch) * ticks);
+    if (abs(pts - llround((at - firstVideo) * ticks)) > 2 * ticks || pts < lastPts) {
+      pts = llround((at - firstVideo) * ticks);
       sourceBase = -1;
     }
     if (pts <= lastPts) {
@@ -272,7 +392,7 @@ struct Recorder {
     if (!writing || stop)
       return;
     lock_guard lk(gate);
-    if (!writing || stop || !plan.audio || at < epoch)
+    if (!writing || stop || !plan.audio || firstVideo < 0 || at < firstVideo)
       return;
     if (queue.size() > 150) {
       reason = L"録音処理が追いつきません";
@@ -281,7 +401,7 @@ struct Recorder {
     }
     Packet p;
     p.duration = frames * ticks / 48000;
-    p.pts = llround((at - epoch) * ticks);
+    p.pts = llround((at - firstVideo) * ticks);
     if (lastSound >= 0 && abs(p.pts - lastSound) < 20000)
       p.pts = lastSound;
     if (p.pts < lastSound)
@@ -300,6 +420,12 @@ struct Recorder {
     limit = p.seconds;
     drops = written = sounds = 0;
     stop = failed = hardware = false;
+    problem.clear();
+    videoEnd = audioEnd = -1;
+    timed = false;
+    origin = 0;
+    clipped = rejected = 0;
+    outcome = Outcome::Failed;
     result.clear();
     path.clear();
     reason.clear();
@@ -314,19 +440,40 @@ struct Recorder {
       try {
         encode();
       } catch (HRESULT hr) {
-        failed = true;
-        result =
-            writing ? L"録画書き込み失敗・MP4が破損した可能性があります" + error(hr)
-                    : (plan.hevc ? L"HEVC録画失敗・H.264を選択" : L"H.264録画失敗・形式と保存先を確認") +
-                          error(hr);
+        problem =
+            (!writing ? (plan.hevc ? S(L"HEVC初期化失敗・H.264を選択") : S(L"エンコーダー初期化失敗"))
+                      : S(L"録画エラー")) +
+            error(hr);
       } catch (...) {
-        failed = true;
-        result = L"録画エラー・ファイルを確認してください";
+        problem = L"録画エラー";
       }
       writing = false;
       {
         lock_guard lk(gate);
         queue.clear();
+        if (outcome == Outcome::Normal && (!reason.empty() || (plan.audio && !sounds)))
+          outcome = Outcome::Partial;
+        failed = outcome == Outcome::Uncertain || outcome == Outcome::Failed;
+        result = outcome == Outcome::Normal    ? L"保存完了"
+                 : outcome == Outcome::Partial ? L"部分保存"
+                 : outcome == Outcome::Failed  ? L"録画失敗"
+                                               : L"録画停止";
+        if (!reason.empty())
+          result += L"・" + reason;
+        else if (timed)
+          result += L"・指定時間に到達";
+        else if (outcome == Outcome::Normal)
+          result += L"・通常停止";
+        if (plan.audio && !sounds)
+          result += L"・音声なし（録音入力未受信）";
+        if (!problem.empty())
+          result += L"・" + problem;
+        if (outcome == Outcome::Uncertain)
+          result += L"・破損の可能性あり。ファイルを確認してください";
+        if (!path.empty())
+          result += L"  " + fs::path(path).filename().wstring();
+        if (drops)
+          result += L"  落ち " + to_wstring(drops.load()) + L"枚";
       }
       CoUninitialize();
       done = true;
@@ -335,16 +482,14 @@ struct Recorder {
   void encode() {
     auto p = plan;
     auto space = inspect(p);
-    if (p.disk && p.disk != space.serial)
-      space.reason = L"録画先ディスクが異なります";
     if (!space.reason.empty()) {
-      failed = true;
-      result = space.reason;
+      problem = space.reason;
       return;
     }
     if (!p.width || !p.height || !p.n || !p.d || ((p.width | p.height) & 1))
       throw MF_E_INVALIDMEDIATYPE;
-    volumeId = space.serial;
+    if (fault == Fault::Encoder)
+      throw E_FAIL;
     Encoder encoder;
     for (int attempt = 0; attempt < 2; attempt++) {
       try {
@@ -352,8 +497,16 @@ struct Recorder {
         break;
       } catch (HRESULT) {
         encoder.writer.Reset();
-        if (!encoder.path.empty())
-          DeleteFileW(encoder.path.c_str());
+        auto current = inspect(p, false);
+        if (!current.reason.empty()) {
+          problem = current.reason;
+          return;
+        }
+        if (!encoder.path.empty()) {
+          Directory pin(p.folder, true);
+          if (pin.identify().id == p.destination)
+            DeleteFileW(encoder.path.c_str());
+        }
         if (attempt)
           throw;
         encoder = Encoder{};
@@ -362,15 +515,25 @@ struct Recorder {
     path = encoder.path;
     hardware = encoder.hardware;
     epoch = now();
+    if (p.synthetic)
+      origin = epoch.load();
     writing = true;
     double lastCheck = epoch, lastVideo = epoch, lastAudio = epoch;
     int i = 0;
+    bool unsafe = false;
+    auto output = [&](Packet &pkt) {
+      if (!trim(pkt))
+        return false;
+      if (fault == Fault::Write && written >= 12)
+        throw HRESULT_FROM_WIN32(ERROR_WRITE_FAULT);
+      encoder.write(pkt);
+      return true;
+    };
     try {
       while (true) {
         double t = now(), e = t - epoch;
-        double duration = limit.load();
-        if (!stop && duration > 0 && e >= duration)
-          finish();
+        if (!stop && limit > 0)
+          deadlineStop(t);
         if (p.synthetic && !stop && e - (double(i) * p.d / p.n) > .25) {
           int due = int(e * p.n / p.d);
           drops += due - i;
@@ -379,18 +542,21 @@ struct Recorder {
         if (!stop && t - lastCheck > .5) {
           auto s = checkSpace(p, false);
           lastCheck = t;
-          if (s.serial != volumeId || !s.reason.empty()) {
-            failed = true;
-            finish(L"録画先切断または容量不足・保存状態を確認");
+          if (!s.reason.empty() || s.id != p.destination) {
+            unsafe = true;
+            finish(s.reason.empty() ? L"保存先変更" : s.reason);
           } else if (!p.synthetic && t - lastVideo > 4)
             finish(L"映像入力停止");
           else if (p.audio && t - lastAudio > 3)
-            finish(L"録音入力停止");
+            finish(L"音声入力停止");
         }
         if (p.synthetic && !stop && e >= double(i) * p.d / p.n) {
           LONGLONG pts = ticks * i * p.d / p.n;
           Packet frame{p.synthetic, {}, pts, ticks * p.d / p.n};
-          encoder.write(frame);
+          if (!output(frame)) {
+            Sleep(1);
+            continue;
+          }
           written++;
           if (p.audio) {
             Packet a;
@@ -404,7 +570,7 @@ struct Recorder {
                 memcpy(a.pcm.data() + k * 4, &v, 2);
                 memcpy(a.pcm.data() + k * 4 + 2, &v, 2);
               }
-            encoder.write(a);
+            output(a);
             lastAudio = now();
             sounds++;
           }
@@ -426,9 +592,8 @@ struct Recorder {
           if (packet.image)
             images--;
         }
-        if (duration > 0 && packet.pts >= duration * ticks)
+        if (!output(packet))
           continue;
-        encoder.write(packet);
         if (packet.image) {
           written++;
           lastVideo = now();
@@ -437,22 +602,31 @@ struct Recorder {
           lastAudio = now();
         }
       }
-    } catch (...) {
-      stop = true;
-      encoder.writer->Finalize();
-      throw;
+    } catch (HRESULT hr) {
+      finish();
+      problem = L"書き込み失敗" + error(hr);
+      if (hr == HRESULT_FROM_WIN32(ERROR_DISK_FULL))
+        problem = L"空き容量不足・" + problem;
     }
-    check(encoder.writer->Finalize());
     writing = false;
+    HRESULT final = encoder.writer->Finalize();
     encoder.writer.Reset();
-    if (!written || (p.audio && !sounds)) {
-      failed = true;
-      result = L"映像または録音データがありません・ファイルを確認";
-      return;
+    if (fault == Fault::Finalize)
+      final = E_FAIL;
+    auto after = inspect(p, false);
+    if (!after.reason.empty()) {
+      unsafe = true;
+      if (after.reason != reason)
+        problem += (problem.empty() ? L"" : S(L"・")) + after.reason;
     }
-    lock_guard lk(gate);
-    result = (reason.empty() ? S() : reason + L"  ") + (failed ? L"" : L"保存完了  ") +
-             fs::path(path).filename().wstring() + L"  落ち " + to_wstring(drops.load()) + L"枚";
+    if (FAILED(final))
+      problem += (problem.empty() ? L"" : S(L"・")) + L"MP4確定失敗" + error(final);
+    if (!written)
+      problem += (problem.empty() ? S() : S(L"・")) + L"映像なし";
+    outcome = !written                    ? Outcome::Failed
+              : (unsafe || FAILED(final)) ? Outcome::Uncertain
+              : !problem.empty()          ? Outcome::Partial
+                                          : Outcome::Normal;
   }
   void join() {
     if (task.joinable())

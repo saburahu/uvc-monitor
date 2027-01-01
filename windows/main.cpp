@@ -1,3 +1,4 @@
+#define _WIN32_WINNT 0x0A00
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -644,7 +645,7 @@ void sound(S id) {
     }
   } catch (HRESULT hr) {
     if (movie::rec.active)
-      movie::rec.finish(L"録音入力停止");
+      movie::rec.finish(L"音声入力停止");
     update(audioMsg, L"音声停止・入力と権限を確認" + error(hr));
   }
   movie::audioReady = false;
@@ -662,7 +663,7 @@ void run(S id, int index, Mode selected, S audio) {
         session(id, index, selected, false);
       } catch (HRESULT hr) {
         if (movie::rec.active)
-          movie::rec.finish(L"映像入力中断");
+          movie::rec.finish(L"映像入力停止");
         if (hr == E_ACCESSDENIED || quitCapture)
           throw;
         update(warning, L"互換出力へ再試行" + error(hr));
@@ -673,7 +674,7 @@ void run(S id, int index, Mode selected, S audio) {
         session(id, index, selected, true);
       } catch (HRESULT hr) {
         if (movie::rec.active)
-          movie::rec.finish(L"映像入力中断");
+          movie::rec.finish(L"映像入力停止");
         if (hr != HRESULT_FROM_WIN32(ERROR_TIMEOUT) || quitCapture)
           throw;
         update(warning, L"互換出力で設定を再適用");
@@ -1426,9 +1427,13 @@ void selftest() {
   }
 }
 #include "movie-test.h"
+#include "safety-test.h"
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
   bool movies = S(args) == L"--movie-test";
-  test = movies || S(args) == L"--self-test";
+  bool minute = S(args) == L"--minute-test", restore = S(args) == L"--restore-test";
+  bool legacy = S(args) == L"--legacy-test";
+  bool safety = legacy || minute || restore || S(args) == L"--safety-test";
+  test = safety || movies || S(args) == L"--self-test";
   SetProcessDPIAware();
   InitCommonControls();
   HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -1493,7 +1498,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
       if (movies)
         movieTest();
       else {
-        selftest();
+        if (legacy) {
+          expect(!film::issue.empty() && film::expected.empty());
+        } else if (safety)
+          safetyTest(minute, restore);
+        else
+          selftest();
         DestroyWindow(win);
       }
     }

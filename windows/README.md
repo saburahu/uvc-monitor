@@ -20,6 +20,13 @@ Windows 10/11 x64 のデスクトップ向け v0.2.0 録画確認版。Media Fou
 
 映像は表示用の黒帯・UI・縦横比補正を含めず、入力寸法と時刻に基づいて記録します。対応範囲は8ビットSDR、偶数幅・高さ、エンコーダーが受理する形式です。音声入力ありではAACステレオ48kHz、目標192kbps。アプリ内の音量や消音は再生のみに作用します。音声を残したくない場合は事前に「なし」を選びます。再生環境にHEVCデコーダーがない場合はH.264をお試しください。
 
+### 保存先と停止結果
+
+- 初回はビデオフォルダーを使用します。以前の設定にフォルダー識別情報がない場合は「保存先を選択」または「ビデオに戻す」で一度確認し直してください。同じドライブ文字・同じパスでも別の対象には自動で切り替えません。
+- Windowsが返すボリュームGUID・シリアル番号とフォルダーのファイルID・作成時刻を照合します。NTFSとReFS以外では識別値を次回起動に持ち越しません。必要な情報が取れない保存先は録画できません。元のフォルダーが戻ると再確認しますが、録画は自動再開しません。
+- 「保存完了」は通常停止と時間到達を区別します。「部分保存」は異常停止後にMP4確定に成功した場合です。音声指定時の未受信は停止理由に併記されます。「録画失敗」「録画停止・破損の可能性あり」はファイルが正常とは限りません。
+- 録画時間の起点は先頭の有効映像です。期限を超える映像・音声は除外し、境界の映像表示時間とPCMを短縮します。AACの符号化単位により音声トラック末尾に短い余白が生じることがあります。
+
 ## 入力レンジ
 
 操作パネルの「入力レンジ」は表示中でも変更できます。初期値は「自動」。選択はすべての映像入力に共通で、次回も保持します。実測欄に適用値と根拠を表示します。
@@ -58,6 +65,7 @@ $bin = 'windows/dist/x86_64'
 $zip = ./windows/package.ps1 -Destination ./windows/dist/candidate
 ./windows/test.ps1 -Zip $zip
 ./windows/test-recording.ps1 -Zip $zip
+./windows/test-safety.ps1 -Zip $zip
 ~~~
 
 Use an empty destination. The script writes the ZIP and SHA256SUMS-Windows-x64. It normalizes text and ZIP timestamps. Use the same toolchain and PowerShell runtime for byte comparisons. Use -Compiler with the full path to clang++.exe if needed. The optional -Arch aarch64 target is experimental. The x64 app uses Windows system libraries and statically linked C++ support. The test extracts the archive and uses synthetic data only.

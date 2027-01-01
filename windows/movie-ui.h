@@ -3,8 +3,23 @@ namespace film {
 using movie::rec;
 S folder, notice, storage, issue;
 bool red = false, init = false;
-DWORD expectedDisk = 0;
+S expected;
+bool bindNext = false;
+unsigned generation = 0;
+std::future<movie::Space> pending;
+unsigned pendingGeneration = 0;
+movie::Space cached{L"保存先を確認中…"};
 double nextPoll = 0, permissionCheck = 0;
+void selectFolder(S path, bool bind) {
+  folder = path;
+  expected.clear();
+  bindNext = bind;
+  generation++;
+  cached = {L"保存先を確認中…"};
+  issue = cached.reason;
+  nextPoll = permissionCheck = 0;
+}
+
 S videosPath() {
   PWSTR path = nullptr;
   if (FAILED(SHGetKnownFolderPath(FOLDERID_Videos, 0, nullptr, &path)))
@@ -31,6 +46,7 @@ int minutes() {
 movie::Plan plan() {
   movie::Plan p;
   p.folder = folder;
+  p.destination = expected;
   p.hevc = sel(Codec) == 1;
   p.quality = clamp(sel(Quality), 0, 2);
   p.seconds = minutes() * 60;
@@ -59,31 +75,56 @@ movie::Plan plan() {
   return p;
 }
 void refreshSpace(bool force = false) {
-  if (!init || (!force && now() < nextPoll))
+  if (!init)
     return;
-  nextPoll = now() + 2;
   auto p = rec.active ? rec.plan : plan();
-  issue.clear();
-  storage.clear();
-  if (!p.n || !p.d || !p.width || !p.height || (p.width | p.height) & 1) {
-    issue = L"録画には偶数の寸法と有効なfpsが必要です";
-    return;
+  bool completed = false;
+  if (pending.valid() && pending.wait_for(chrono::seconds(0)) == std::future_status::ready) {
+    auto answer = pending.get();
+    if (pendingGeneration == generation) {
+      cached = answer;
+      completed = true;
+    }
   }
-  bool verify = !rec.active && (force || now() >= permissionCheck);
-  auto s = movie::inspect(p, false);
-  if (verify && s.reason.empty() && (!expectedDisk || s.serial == expectedDisk))
-    s = movie::inspect(p, true);
-  if (!verify && !rec.active && !s.reason.empty())
-    permissionCheck = 0;
-  if (verify)
-    permissionCheck = s.reason.empty() ? now() + 30 : 0;
+  if (!completed && (force || now() >= nextPoll) && !pending.valid()) {
+    nextPoll = now() + 2;
+    bool verify = !rec.active && (force || now() >= permissionCheck || !cached.reason.empty());
+    if (verify)
+      permissionCheck = now() + 30;
+    auto probe = [p, verify, bind = bindNext]() mutable {
+      if (p.destination.empty()) {
+        if (!bind)
+          return movie::Space{L"旧設定または識別情報なし・保存先を選び直してください"};
+        p.destination = movie::Directory(p.folder).identify().id;
+      }
+      return movie::inspect(p, verify);
+    };
+    if (test) {
+      cached = probe();
+      completed = true;
+    } else {
+      pendingGeneration = generation;
+      pending = std::async(std::launch::async, probe);
+    }
+  }
+  if (completed && bindNext && !cached.reason.empty())
+    bindNext = false;
+  if (bindNext && cached.reason.empty() && !cached.id.empty()) {
+    expected = cached.id;
+    bindNext = false;
+    if (!set(L"movieFolder", folder) ||
+        !set(L"destinationId", expected.find(L"session:") == 0 ? S() : expected)) {
+      notice = L"保存先設定の記憶に失敗";
+      red = true;
+    }
+  }
+  auto s = cached;
   issue = s.reason;
-  if (issue.empty() && expectedDisk && s.serial != expectedDisk)
-    issue = L"録画先ディスクが異なります・再選択してください";
-  if (issue.empty() && !expectedDisk && s.serial) {
-    expectedDisk = s.serial;
-    set(L"diskId", to_wstring(s.serial));
-  }
+  storage.clear();
+  if (issue.empty() && (expected.empty() || expected != s.id))
+    issue = L"保存先を再選択してください";
+  if (issue.empty() && (!p.n || !p.d || !p.width || !p.height || ((p.width | p.height) & 1)))
+    issue = L"録画には偶数の寸法と有効なfpsが必要です";
   if (issue.empty() && p.seconds < 0)
     issue = L"録画時間は1～10080分で指定してください";
   if (issue.empty() && p.audio && running && !movie::audioReady && !rec.active)
@@ -126,16 +167,15 @@ void folderChoice(bool reset) {
     red = true;
     return;
   }
-  permissionCheck = 0;
-  folder = next;
-  expectedDisk = 0;
+  selectFolder(next, true);
   notice.clear();
   red = false;
-  if (!set(L"movieFolder", folder) || !set(L"diskId", L"0")) {
-    notice = L"保存先の設定を記憶できません";
+  if (!set(L"destinationId", L"") || !set(L"movieFolder", folder)) {
+    notice = L"保存先設定の記憶に失敗";
     red = true;
   }
   refreshSpace(true);
+  EnableWindow(controls[Record], FALSE);
 }
 void controlsState() {
   bool busy = rec.active;
@@ -156,7 +196,7 @@ void tick() {
   if (rec.active && rec.done) {
     rec.join();
     notice = rec.result;
-    red = rec.failed || !rec.reason.empty();
+    red = rec.outcome != movie::Recorder::Outcome::Normal;
     nextPoll = 0;
     layout();
     if ((red || !rec.reason.empty()) && hidden) {
@@ -182,7 +222,7 @@ void toggleRecord() {
     return;
   if (!p.n || !p.d || p.seconds < 0)
     return;
-  p.disk = expectedDisk;
+  p.destination = expected;
   notice.clear();
   red = false;
   rec.launch(p);
@@ -190,8 +230,13 @@ void toggleRecord() {
   layout();
 }
 void configure() {
-  folder = test ? fs::current_path().wstring() : get(L"movieFolder", videosPath());
-  expectedDisk = wcstoul(get(L"diskId").c_str(), nullptr, 10);
+  S saved = get(L"movieFolder");
+  selectFolder(test            ? fs::current_path().wstring()
+               : saved.empty() ? videosPath()
+                               : saved,
+               saved.empty() && get(L"diskId").empty());
+  if (!saved.empty())
+    expected = get(L"destinationId");
   for (auto s : {L"H.264", L"HEVC"})
     add(Codec, s);
   for (auto s : {L"高画質", L"標準", L"長時間"})
