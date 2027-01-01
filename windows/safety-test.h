@@ -112,7 +112,7 @@ void safetyTest(bool minute, bool restore) {
   p.folder = fs::current_path().wstring();
   p.destination = Directory(p.folder).identify().id;
   p.audio = true;
-  for (int k = 0; k < 2; k++) {
+  for (int k = 0; k < 3; k++) {
     begin();
     expect(rec.writing);
     auto t = now();
@@ -121,11 +121,20 @@ void safetyTest(bool minute, bool restore) {
       while (now() < t + i / 60.)
         Sleep(1);
       rec.video(scene, t + i / 60., i * ticks / 60);
-      if (k && i < 30)
+      if (k == 2 && (i == 0 || i == 120))
+        for (int j = 0; j < 800; j++)
+          pcm[2 * j] = pcm[2 * j + 1] = short(6000 * sin(6.283185307 * (i ? 900 : 480) * j / 48000));
+      if ((k && i < 30) || (k == 2 && i >= 120))
         rec.sound((BYTE *)pcm, 800, t + i / 60.);
     }
+    if (k == 2) {
+      rec.finish();
+      report(L"resume");
+      expect(rec.written == 240 && rec.sounds == 150 && !rec.drops && !rec.failed);
+      continue;
+    }
     report(k ? L"audioStop" : L"noAudio");
-    expect(rec.reason == L"音声入力停止" && rec.result.find(L"保存完了") == S::npos);
+    expect(!rec.drops && rec.reason == L"音声入力停止" && rec.result.find(L"保存完了") == S::npos);
     if (!k)
       expect(rec.result.find(L"音声なし") != S::npos);
   }

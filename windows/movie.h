@@ -254,7 +254,7 @@ struct Encoder {
       }
     }
   }
-  void write(const Packet &pkt) {
+  void write(const Packet &pkt, bool discontinuity) {
     DWORD size = pkt.image ? pkt.image->w * pkt.image->h * 3 / 2 : DWORD(pkt.pcm.size());
     P<IMFMediaBuffer> buf;
     check(MFCreateMemoryBuffer(size, &buf));
@@ -271,6 +271,8 @@ struct Encoder {
     check(sample->AddBuffer(buf.Get()));
     check(sample->SetSampleTime(pkt.pts));
     check(sample->SetSampleDuration(pkt.duration));
+    if (discontinuity)
+      check(sample->SetUINT32(MFSampleExtension_Discontinuity, TRUE));
     check(writer->WriteSample(pkt.image ? video : audio, sample.Get()));
   }
 };
@@ -521,12 +523,24 @@ struct Recorder {
     double lastCheck = epoch, lastVideo = epoch, lastAudio = epoch;
     int i = 0;
     bool unsafe = false;
+    LONGLONG audioThrough = 0;
+    bool gap = false;
     auto output = [&](Packet &pkt) {
       if (!trim(pkt))
         return false;
       if (fault == Fault::Write && written >= 12)
         throw HRESULT_FROM_WIN32(ERROR_WRITE_FAULT);
-      encoder.write(pkt);
+      // Advance the missing stream without counting ticks as received audio.
+      if (p.audio && pkt.image && pkt.pts - audioThrough >= ticks * 12 / 100) {
+        audioThrough = pkt.pts - ticks / 10;
+        check(encoder.writer->SendStreamTick(encoder.audio, audioThrough));
+        gap = true;
+      }
+      encoder.write(pkt, !pkt.image && gap);
+      if (!pkt.image) {
+        audioThrough = pkt.pts + pkt.duration;
+        gap = false;
+      }
       return true;
     };
     try {
